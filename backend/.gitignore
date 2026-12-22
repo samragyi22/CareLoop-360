@@ -1,0 +1,20 @@
+# Dependencies (covers backend/api and backend/worker)
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs & caches
+*.log
+npm-debug.log*
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+Thumbs.db
