@@ -1,27 +1,27 @@
 import crypto from 'crypto';
-import type { ConversationState, PendingConfirmation } from './types';
+import type { ConversationState, PendingConfirmation, ReplyLanguage } from './types';
 
 export const CONFIRMATION_TTL_MS = 3 * 60_000;
 
-export function createInitialConversationState(): ConversationState {
+export function createInitialConversationState(language: ReplyLanguage = 'en'): ConversationState {
   return {
-    activeIntent: null,
     activeAgent: null,
     workflowStep: 'IDLE',
+    language,
     specialty: null,
-    locationHint: null,
     preferredDate: null,
 
     lastClinics: [],
     lastDoctors: [],
     lastServices: [],
     lastSlots: [],
+    offeredTimes: [],
     lastAppointments: [],
+    slotPurpose: null,
 
     selectedClinic: null,
     selectedDoctor: null,
     selectedService: null,
-    selectedSlot: null,
     selectedAppointment: null,
 
     pendingConfirmation: null,
@@ -70,66 +70,73 @@ export function getActivePendingConfirmation(
   return state.pendingConfirmation;
 }
 
-export function buildStateSummaryForPrompt(state: ConversationState): string {
-  const parts: string[] = [
-    `workflowStep=${state.workflowStep}`,
-    `activeAgent=${state.activeAgent ?? 'none'}`,
-    `todayUTC=${new Date().toISOString().slice(0, 10)}`,
-  ];
-  if (state.specialty) parts.push(`specialty="${state.specialty}"`);
-  if (state.locationHint) parts.push(`locationHint="${state.locationHint}"`);
-  if (state.preferredDate) parts.push(`preferredDate=${state.preferredDate}`);
-  if (state.selectedClinic) {
-    parts.push(`selectedClinic=${state.selectedClinic.id} ("${state.selectedClinic.name}")`);
+function safeZone(timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone });
+    return timeZone;
+  } catch {
+    return 'UTC';
   }
+}
+
+// YYYY-MM-DD for "now + offsetDays" as the calendar reads in that timezone.
+export function localDate(timeZone: string, offsetDays = 0, from = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: safeZone(timeZone),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(from);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const shifted = new Date(Date.UTC(get('year'), get('month') - 1, get('day') + offsetDays));
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function weekdayOf(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// The model is poor at calendar arithmetic, so it is handed the next week already worked out.
+function describeCalendar(timeZone: string): string {
+  const today = localDate(timeZone);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = localDate(timeZone, i + 1);
+    return `${WEEKDAYS[weekdayOf(date)].slice(0, 3)}=${date}`;
+  });
+  return `today=${today} (${WEEKDAYS[weekdayOf(today)]}); next days: ${days.join(', ')}`;
+}
+
+// Kept short on purpose: this is sent with every model request and the token budget is small.
+export function buildStateSummaryForPrompt(state: ConversationState, timeZone: string): string {
+  const parts: string[] = [describeCalendar(timeZone)];
   if (state.selectedDoctor) {
     parts.push(
-      `selectedDoctor=${state.selectedDoctor.id} ("${state.selectedDoctor.name}", ${state.selectedDoctor.specialty})`
+      `doctor in focus: ${state.selectedDoctor.name} (${state.selectedDoctor.specialty}, ${state.selectedDoctor.clinicName})`
     );
   }
-  if (state.selectedService) {
-    parts.push(
-      `selectedService=${state.selectedService.id} ("${state.selectedService.name}", ${state.selectedService.durationMinutes}m)`
-    );
-  }
-  if (state.selectedSlot) {
-    parts.push(
-      `selectedSlot=${state.selectedSlot.start} (${state.selectedSlot.displayTime} ${state.selectedSlot.timezone})`
-    );
-  }
-  if (state.selectedAppointment) {
-    parts.push(
-      `selectedAppointment=${state.selectedAppointment.id} (${state.selectedAppointment.serviceName} at ${state.selectedAppointment.clinicName}, ${state.selectedAppointment.appointmentDate}, status=${state.selectedAppointment.status})`
-    );
-  }
-  if (state.lastClinics.length > 0) {
-    parts.push(
-      `lastClinics=[${state.lastClinics.map((c, i) => `${i + 1}:${c.id} "${c.name}" (${c.city})`).join('; ')}]`
-    );
-  }
-  if (state.lastDoctors.length > 0) {
-    parts.push(
-      `lastDoctors=[${state.lastDoctors.map((d, i) => `${i + 1}:${d.id} "${d.name}" (${d.specialty})`).join('; ')}]`
-    );
-  }
-  if (state.lastServices.length > 0) {
-    parts.push(
-      `lastServices=[${state.lastServices.map((s, i) => `${i + 1}:${s.id} "${s.name}" ${s.durationMinutes}m`).join('; ')}]`
-    );
-  }
+  if (state.selectedService) parts.push(`service in focus: ${state.selectedService.name}`);
+  if (state.preferredDate) parts.push(`date in focus: ${state.preferredDate}`);
   if (state.lastSlots.length > 0) {
     parts.push(
-      `lastSlots=[${state.lastSlots.slice(0, 8).map((s, i) => `${i + 1}:${s.displayTime} ${s.date} (${s.start})`).join('; ')}]`
+      `open slots just offered (${state.lastSlots[0].date}): ${state.lastSlots
+        .slice(0, 8)
+        .map((s) => s.displayTime)
+        .join(', ')}`
     );
+  }
+  if (state.lastDoctors.length > 1) {
+    parts.push(`doctors just listed: ${state.lastDoctors.slice(0, 5).map((d) => d.name).join('; ')}`);
   }
   if (state.lastAppointments.length > 0) {
     parts.push(
-      `lastAppointments=[${state.lastAppointments.slice(0, 6).map((a, i) => `${i + 1}:${a.id} "${a.serviceName}" with ${a.doctorName} @ ${a.appointmentDate} [${a.status}/${a.confirmationStatus}]`).join('; ')}]`
+      `patient's appointments: ${state.lastAppointments
+        .slice(0, 4)
+        .map((a) => `${a.serviceName} with ${a.doctorName} on ${a.appointmentDate.slice(0, 10)} [${a.status}]`)
+        .join('; ')}`
     );
-  }
-  const pending = getActivePendingConfirmation(state);
-  if (pending) {
-    parts.push(`pendingConfirmation=${pending.action} ("${pending.summary}")`);
   }
   return parts.join('\n');
 }

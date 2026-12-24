@@ -1,9 +1,398 @@
 @import "tailwindcss";
+@import "@fontsource-variable/fraunces/opsz.css";
+@import "@fontsource-variable/fraunces/opsz-italic.css";
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource-variable/anek-devanagari/wdth.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/kalam/400.css";
 
+/*
+  CareLoop looks like the paper a clinic already runs on: the OPD register, the token slip, the
+  prescription pad, the rubber stamp. Warm paper, ruled lines, one pharmacy green, vermilion for
+  anything urgent, and blue ink for words a doctor wrote.
+*/
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", "Anek Devanagari Variable", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-hand: "Kalam", "Anek Devanagari Variable", cursive;
+
+  --color-paper: #f4f0e6;
+  --color-sheet: #fcfaf5;
+  --color-well: #ebe5d6;
+  --color-ink: #1d1c18;
+  --color-ink-2: #4b483f;
+  --color-ink-3: #787263;
+  --color-rule: #d9d1bd;
+  --color-rule-2: #b8ae96;
+
+  --color-leaf: #0b5d3b;
+  --color-leaf-deep: #073b26;
+  --color-leaf-wash: #dbe9da;
+  --color-spine: #10291f;
+  --color-spine-2: #1b3a2d;
+
+  --color-signal: #c2401f;
+  --color-signal-deep: #9a3013;
+  --color-signal-wash: #f6dfd4;
+
+  --color-haldi: #8a5a0b;
+  --color-haldi-line: #c79a3b;
+  --color-haldi-wash: #f4e6c0;
+
+  --color-pen: #2b3a8c;
+  --color-pen-wash: #e1e4f5;
+
+  --animate-ring: ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  --animate-stamp: stamp 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.28s ease-out both;
 }
 
-body {
-  font-family: var(--font-sans);
+@keyframes ring {
+  0% { transform: scale(1); opacity: 0.5; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+@keyframes stamp {
+  0% { transform: scale(1.7) rotate(-9deg); opacity: 0; }
+  100% { transform: scale(1) rotate(-4deg); opacity: 1; }
+}
+@keyframes rise {
+  0% { transform: translateY(6px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-weight: 420;
+    font-size: 15.5px;
+    line-height: 1.5;
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+    /* The faint grain of register paper. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.11 0 0 0 0 0.09 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-leaf);
+    color: var(--color-sheet);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-leaf);
+    outline-offset: 2px;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Headings set like a clinic letterhead. */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 540;
+    font-variation-settings: "opsz" 96;
+    letter-spacing: -0.018em;
+    line-height: 1.06;
+  }
+  .title {
+    font-family: var(--font-display);
+    font-weight: 560;
+    font-variation-settings: "opsz" 36;
+    letter-spacing: -0.008em;
+    line-height: 1.18;
+  }
+
+  /* The small condensed capitals printed above a form field. */
+  .label {
+    font-stretch: 82%;
+    font-weight: 640;
+    font-size: 0.71rem;
+    letter-spacing: 0.085em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+    line-height: 1.3;
+  }
+
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* Words a clinician wrote, in their own blue ink. */
+  .hand {
+    font-family: var(--font-hand);
+    color: var(--color-pen);
+    font-size: 1.08em;
+    line-height: 1.45;
+  }
+
+  .sheet {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: 3px;
+  }
+  /* A sheet resting on the pile beneath it. */
+  .sheet-stack {
+    box-shadow: 3px 3px 0 0 var(--color-rule);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    padding: 0.56rem 1rem;
+    font-weight: 560;
+    font-size: 0.94rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s, transform 0.06s;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-primary {
+    background: var(--color-leaf);
+    color: var(--color-sheet);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-leaf-deep);
+  }
+  .btn-ink {
+    background: var(--color-ink);
+    color: var(--color-sheet);
+  }
+  .btn-ink:hover:not(:disabled) {
+    background: #000;
+  }
+  .btn-line {
+    background: transparent;
+    border-color: var(--color-rule-2);
+    color: var(--color-ink);
+  }
+  .btn-line:hover:not(:disabled) {
+    border-color: var(--color-ink);
+    background: var(--color-sheet);
+  }
+  .btn-danger {
+    background: transparent;
+    border-color: var(--color-signal);
+    color: var(--color-signal-deep);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--color-signal);
+    color: var(--color-sheet);
+  }
+  .btn-quiet {
+    padding-inline: 0.5rem;
+    color: var(--color-ink-2);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--color-well);
+    color: var(--color-ink);
+  }
+  .btn-sm {
+    padding: 0.36rem 0.7rem;
+    font-size: 0.86rem;
+  }
+
+  .field {
+    display: block;
+    width: 100%;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule-2);
+    border-radius: 3px;
+    padding: 0.55rem 0.7rem;
+    font: inherit;
+    font-size: 0.97rem;
+    color: var(--color-ink);
+    transition: border-color 0.12s, box-shadow 0.12s;
+  }
+  .field::placeholder {
+    color: var(--color-ink-3);
+    opacity: 0.75;
+  }
+  .field:hover:not(:disabled) {
+    border-color: var(--color-ink-3);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-leaf);
+    box-shadow: 0 0 0 2px var(--color-leaf-wash);
+  }
+  .field:disabled {
+    background: var(--color-well);
+    color: var(--color-ink-3);
+  }
+  /* The browser's own clear button on search boxes is bright blue; keep it in ink. */
+  .field[type="search"]::-webkit-search-cancel-button {
+    filter: grayscale(1) brightness(0.55);
+    cursor: pointer;
+  }
+  .field.num {
+    font-family: var(--font-mono);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%234b483f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+  }
+  textarea.field {
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  /* Rubber stamps for status. */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-family: var(--font-sans);
+    font-stretch: 80%;
+    font-weight: 660;
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    line-height: 1.45;
+    padding: 0.1rem 0.42rem 0.02rem;
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+    white-space: nowrap;
+    color: var(--color-ink-3);
+  }
+  .stamp-good { color: var(--color-leaf); }
+  .stamp-wait { color: var(--color-haldi); }
+  .stamp-alert { color: var(--color-signal-deep); }
+  .stamp-pen { color: var(--color-pen); }
+  .stamp-mute { color: var(--color-ink-3); }
+  .stamp-solid {
+    background: var(--color-signal);
+    border-color: var(--color-signal);
+    color: var(--color-sheet);
+  }
+  .stamp-lg {
+    font-size: 0.86rem;
+    padding: 0.22rem 0.65rem 0.12rem;
+    border-width: 2px;
+  }
+  .stamp-tilt {
+    transform: rotate(-4deg);
+  }
+
+  /* The ruled pages of a register. */
+  .ledger {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  .ledger thead th {
+    text-align: left;
+    padding: 0.6rem 0.9rem 0.45rem;
+    border-bottom: 1.5px solid var(--color-ink);
+    font-stretch: 82%;
+    font-weight: 640;
+    font-size: 0.7rem;
+    letter-spacing: 0.085em;
+    text-transform: uppercase;
+    color: var(--color-ink-2);
+    white-space: nowrap;
+  }
+  .ledger tbody td {
+    padding: 0.72rem 0.9rem;
+    border-bottom: 1px solid var(--color-rule);
+    vertical-align: top;
+  }
+  .ledger tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .ledger tbody tr:hover td {
+    background: color-mix(in srgb, var(--color-well) 45%, transparent);
+  }
+
+  /* The red margin line down the left of a register page. */
+  .margin-rule {
+    position: relative;
+  }
+  .margin-rule::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--margin, 2.6rem);
+    width: 1px;
+    background: color-mix(in srgb, var(--color-signal) 38%, transparent);
+    pointer-events: none;
+  }
+
+  /* A token slip: torn along a perforated edge. */
+  .slip {
+    position: relative;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: 3px;
+  }
+  .slip-tear {
+    border-left: 1.5px dashed var(--color-rule-2);
+  }
+  .slip::before,
+  .slip::after {
+    content: "";
+    position: absolute;
+    left: var(--tear, 6.5rem);
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+  }
+  .slip::before { top: -8px; }
+  .slip::after { bottom: -8px; }
+
+  .link {
+    color: var(--color-leaf);
+    font-weight: 560;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .link:hover {
+    color: var(--color-leaf-deep);
+    text-decoration-thickness: 2px;
+  }
+
+  .rule-dashed {
+    border-top: 1px dashed var(--color-rule-2);
+  }
 }

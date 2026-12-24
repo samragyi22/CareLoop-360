@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use CareLoop: a guided tour</title>
+<meta name="description" content="A click-through tour of CareLoop: answer a clinic call, book a visit by voice, reply from the clinic desk, and watch the loop close.">
+<style>
+  :root {
+    --paper: #f4f0e6; --sheet: #fcfaf5; --well: #ebe5d6;
+    --ink: #1d1c18; --ink2: #4b483f; --ink3: #787263;
+    --rule: #d9d1bd; --rule2: #b8ae96;
+    --leaf: #0b5d3b; --leaf-deep: #073b26; --leaf-wash: #dbe9da; --spine: #10291f;
+    --signal: #c2401f; --signal-deep: #9a3013; --signal-wash: #f6dfd4;
+    --haldi: #8a5a0b; --haldi-wash: #f4e6c0; --pen: #2b3a8c; --pen-wash: #e1e4f5;
+    --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.11 0 0 0 0 0.09 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.012em; line-height: 1.12; margin: 0; text-wrap: balance; }
+  p { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: var(--leaf); }
+  :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+  .wrap { max-width: 78rem; margin: 0 auto; padding: 0 1.25rem; }
+  .label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink3); }
+  .btn { display: inline-flex; align-items: center; gap: 0.45rem; border: 1px solid transparent; border-radius: 3px; padding: 0.6rem 1.05rem; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background 0.12s, border-color 0.12s, transform 0.06s; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--leaf); color: var(--sheet); }
+  .btn-primary:hover { background: var(--leaf-deep); }
+  .btn-line { background: transparent; border-color: var(--rule2); color: var(--ink); }
+  .btn-line:hover { border-color: var(--ink); background: var(--sheet); }
+  .btn[disabled] { opacity: 0.4; cursor: default; }
+
+  /* Top bar */
+  .bar { position: sticky; top: 0; z-index: 20; background: rgba(244, 240, 230, 0.94); backdrop-filter: blur(4px); border-bottom: 1px solid var(--ink); }
+  .bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 3.6rem; }
+  .logo { display: flex; align-items: center; gap: 0.55rem; font: 600 1.25rem var(--serif); color: var(--ink); text-decoration: none; }
+  .bar nav { display: flex; align-items: center; gap: 1.3rem; }
+  .bar nav a.plain { color: var(--ink2); text-decoration: none; font-size: 0.95rem; }
+  .bar nav a.plain:hover { color: var(--ink); }
+
+  /* Hero */
+  .hero { display: grid; gap: 2.5rem; align-items: center; padding: 3.2rem 1.25rem 3.4rem; }
+  .hero h1 { font-size: clamp(2.3rem, 5.2vw, 3.9rem); margin-top: 0.9rem; }
+  .hero .hi { font: 1.5rem var(--serif); color: var(--leaf); margin-top: 0.5rem; }
+  .hero .lede { margin-top: 1.2rem; max-width: 34rem; font-size: 1.07rem; color: var(--ink2); }
+  .hero .cta { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.7rem; }
+  .loop { position: relative; width: min(100%, 25rem); margin: 0 auto; aspect-ratio: 1; }
+  .loop svg { width: 100%; height: 100%; overflow: visible; }
+  .loop .orbit { transform-origin: 200px 200px; animation: orbit 13.2s linear infinite; }
+  @keyframes orbit { to { transform: rotate(360deg); } }
+  .loop .node { cursor: pointer; }
+  .loop .node circle { fill: var(--sheet); stroke: var(--rule2); stroke-width: 1.5; transition: fill 0.25s, stroke 0.25s; }
+  .loop .node text { font: 600 15px var(--mono); fill: var(--ink3); text-anchor: middle; dominant-baseline: central; transition: fill 0.25s; }
+  .loop .node.on circle { fill: var(--leaf); stroke: var(--leaf); }
+  .loop .node.on text { fill: var(--sheet); }
+  .loop-card { position: absolute; inset: 27% 21%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .loop-card h3 { font-size: 1.12rem; margin-top: 0.35rem; }
+  .loop-card p { font-size: 0.86rem; color: var(--ink2); margin-top: 0.3rem; }
+
+  /* Desks strip */
+  .desks { border-block: 1px solid var(--ink); background: var(--sheet); }
+  .desks .wrap { display: grid; }
+  .desk { text-align: left; background: none; border: 0; padding: 1.4rem 0; border-top: 1px solid var(--rule); }
+  .desk:first-child { border-top: 0; }
+  .desk h3 { font-size: 1.25rem; margin-top: 0.3rem; }
+  .desk p { color: var(--ink2); margin-top: 0.25rem; font-size: 0.97rem; }
+  .desk .go { color: var(--leaf); font-weight: 600; font-size: 0.92rem; margin-top: 0.55rem; display: inline-block; text-decoration: underline; text-underline-offset: 3px; }
+  .desk:hover h3 { color: var(--leaf); }
+
+  /* Tour */
+  .tour { padding: 3.2rem 0 3.6rem; }
+  .tour > .wrap > h2 { font-size: clamp(1.8rem, 3.2vw, 2.4rem); }
+  .tour .sub { color: var(--ink2); margin-top: 0.45rem; max-width: 46rem; }
+  .stage { display: grid; gap: 1.2rem; margin-top: 1.8rem; align-items: start; }
+  .chapters { display: flex; gap: 0.45rem; overflow-x: auto; padding-bottom: 0.3rem; scrollbar-width: none; }
+  .chapters button { flex: none; display: flex; align-items: center; gap: 0.55rem; text-align: left; background: none; border: 1px solid var(--rule); border-radius: 3px; padding: 0.45rem 0.7rem; color: var(--ink2); font-size: 0.92rem; }
+  .chapters button .n { font: 600 0.78rem var(--mono); width: 1.45rem; height: 1.45rem; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--rule2); color: var(--ink3); }
+  .chapters button.done .n { background: var(--leaf-wash); border-color: var(--leaf); color: var(--leaf); }
+  .chapters button.now { border-color: var(--ink); color: var(--ink); font-weight: 600; background: var(--sheet); }
+  .chapters button.now .n { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  .chapters .who { display: none; }
+
+  .frame { border: 1px solid var(--ink); border-radius: 5px; background: var(--sheet); box-shadow: 4px 4px 0 0 var(--rule); overflow: hidden; min-width: 0; }
+  .frame-top { display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); background: var(--well); }
+  .frame-top i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--rule2); display: block; }
+  .frame-top .addr { flex: 1; font: 0.76rem var(--mono); color: var(--ink3); background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; padding: 0.12rem 0.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame-top .demo { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--signal-deep); border: 1.5px solid currentColor; border-radius: 2px; padding: 0 0.35rem; }
+  .screen { position: relative; font-size: 13px; min-height: 33rem; background: var(--paper); overflow: hidden; }
+  .screen > .view { animation: rise 0.3s ease-out both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+  .coach { border: 1px solid var(--rule); border-radius: 3px; background: var(--sheet); padding: 1.2rem 1.25rem; min-width: 0; }
+  .coach h3 { font-size: 1.35rem; margin-top: 0.3rem; }
+  .coach .do { margin-top: 0.8rem; padding: 0.75rem 0.9rem; border-left: 3px solid var(--leaf); background: var(--leaf-wash); color: var(--leaf-deep); border-radius: 3px; font-size: 0.98rem; }
+  .coach .do b { font-weight: 700; }
+  .coach .after { margin-top: 0.7rem; padding: 0.7rem 0.9rem; border-left: 3px solid var(--pen); background: var(--pen-wash); color: var(--pen); border-radius: 3px; font-size: 0.95rem; display: none; animation: rise 0.3s ease-out both; }
+  .coach.done .after { display: block; }
+  .coach .why { margin: 0.95rem 0 0; padding: 0; list-style: none; font-size: 0.93rem; color: var(--ink2); }
+  .coach .why li { padding: 0.45rem 0 0.45rem 1.15rem; border-top: 1px solid var(--rule); position: relative; }
+  .coach .why li::before { content: ""; position: absolute; left: 0.1rem; top: 1rem; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--rule2); }
+  .coach .nav { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 1.1rem; }
+  .coach .nav .count { font: 0.8rem var(--mono); color: var(--ink3); }
+  .coach.done .nav .btn-primary { animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(11, 93, 59, 0.45); } 60% { box-shadow: 0 0 0 9px rgba(11, 93, 59, 0); } }
+
+  /* The thing to click */
+  .hot { position: relative; animation: hot 1.5s ease-out infinite; }
+  @keyframes hot { 0% { box-shadow: 0 0 0 0 rgba(194, 64, 31, 0.65); } 100% { box-shadow: 0 0 0 13px rgba(194, 64, 31, 0); } }
+  .hot::after { content: "Click"; position: absolute; top: -1.45em; right: -0.4em; font: 700 0.62rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--sheet); background: var(--signal); border-radius: 2px; padding: 0.05em 0.45em; pointer-events: none; }
+
+  /* ---- The pretend CareLoop screens ---- */
+  .m-label { font-size: 0.66em; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink3); }
+  .m-h1 { font: 600 2.1em/1.1 var(--serif); letter-spacing: -0.015em; }
+  .m-h2 { font: 600 1.25em/1.2 var(--serif); }
+  .m-btn { display: inline-flex; align-items: center; gap: 0.4em; border: 1px solid var(--rule2); border-radius: 3px; background: transparent; padding: 0.42em 0.8em; font-weight: 600; font-size: 0.95em; white-space: nowrap; }
+  .m-btn.primary { background: var(--leaf); border-color: var(--leaf); color: var(--sheet); }
+  .m-btn.danger { border-color: var(--signal); color: var(--signal-deep); }
+  .m-sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; }
+  .m-sheet > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; padding: 0.6em 1em; border-bottom: 1px solid var(--rule); }
+  .m-row { display: flex; gap: 1em; align-items: flex-start; justify-content: space-between; padding: 0.65em 1em; border-top: 1px solid var(--rule); }
+  .m-row:first-of-type { border-top: 0; }
+  .m-stamp { display: inline-block; font-size: 0.62em; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; border: 1.5px solid currentColor; border-radius: 2px; padding: 0.1em 0.45em; white-space: nowrap; color: var(--ink3); }
+  .m-stamp.good { color: var(--leaf); } .m-stamp.wait { color: var(--haldi); } .m-stamp.alert { color: var(--signal-deep); } .m-stamp.pen { color: var(--pen); }
+  .m-stamp.big { font-size: 0.8em; border-width: 2px; padding: 0.2em 0.65em; transform: rotate(-4deg); animation: stamp 0.36s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+  @keyframes stamp { from { transform: scale(1.8) rotate(-10deg); opacity: 0; } }
+  .m-num { font-family: var(--mono); letter-spacing: -0.02em; }
+  .m-hand { font: italic 1.08em var(--serif); color: var(--pen); }
+  .m-muted { color: var(--ink3); }
+  .m-pad { padding: 1.6em 1.8em; }
+
+  .m-nav { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 0.75em 1.8em; border-bottom: 1px solid var(--ink); }
+  .m-nav .links { display: flex; gap: 1.3em; color: var(--ink2); white-space: nowrap; overflow: hidden; }
+  .m-nav > .m-muted { white-space: nowrap; }
+  .m-nav .links b { color: var(--ink); border-bottom: 2px solid var(--ink); padding-bottom: 0.25em; }
+  .m-logo { display: flex; align-items: center; gap: 0.45em; font: 600 1.2em var(--serif); }
+  .m-console { display: grid; grid-template-columns: 12.5em 1fr; min-height: 33rem; }
+  .m-spine { background: var(--spine); color: var(--paper); padding: 1.1em 0 1em 0.8em; }
+  .m-spine.admin { background: var(--ink); }
+  .m-spine .m-logo { color: var(--paper); padding-left: 0.5em; }
+  .m-spine .ctx { margin: 0.8em 0.8em 0.6em 0.5em; padding-top: 0.6em; border-top: 1px solid rgba(244, 240, 230, 0.18); font-size: 0.86em; opacity: 0.8; }
+  .m-spine button, .m-spine span.item { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: 0; color: rgba(244, 240, 230, 0.75); padding: 0.5em 0.9em 0.5em 0.7em; border-radius: 3px 0 0 3px; text-align: left; font-size: 0.97em; }
+  .m-spine .item.now, .m-spine button.now { background: var(--paper); color: var(--ink); font-weight: 600; }
+  .m-spine .badge { font: 0.78em var(--mono); background: rgba(244, 240, 230, 0.2); border-radius: 2px; padding: 0 0.4em; }
+  .m-spine .badge.red { background: var(--signal); color: var(--sheet); }
+  .m-spine .now .badge { background: var(--ink); color: var(--paper); }
+  .m-spine .m-label { color: rgba(244, 240, 230, 0.45); padding: 1.1em 0 0.3em 0.7em; display: block; }
+  .m-tally { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1em; margin: 1.3em 0; }
+  .m-tally strong { display: block; font-size: 1.9em; line-height: 1.1; font-weight: 650; }
+  .m-tally .red { color: var(--signal-deep); }
+
+  .m-login { display: grid; grid-template-columns: 1.1fr 0.9fr; min-height: 33rem; }
+  .m-login .side { background: var(--spine); color: var(--paper); padding: 2.2em; display: flex; flex-direction: column; justify-content: center; }
+  .m-field { height: 2.3em; border: 1px solid var(--rule2); border-radius: 3px; background: var(--sheet); margin-top: 0.3em; }
+
+  .ring { position: relative; width: 3.6em; height: 3.6em; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--leaf); color: var(--sheet); }
+  .ring::before, .ring::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--leaf); animation: ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; z-index: -1; }
+  .ring::after { animation-delay: 0.9s; }
+  .ring { isolation: isolate; }
+  @keyframes ring { from { transform: scale(1); opacity: 0.5; } to { transform: scale(1.7); opacity: 0; } }
+  .incoming { display: flex; align-items: center; gap: 1.2em; padding: 1.1em 1.3em; border: 1px solid var(--leaf); box-shadow: 3px 3px 0 0 var(--leaf); }
+
+  .call { border: 1px solid var(--rule); background: var(--sheet); border-radius: 3px; box-shadow: 3px 3px 0 0 var(--rule); }
+  .call-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 0.7em 1.1em; }
+  .call-head .left { display: flex; align-items: center; gap: 0.9em; }
+  .dot { width: 0.65em; height: 0.65em; border-radius: 50%; background: var(--signal); animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .call canvas { display: block; width: 100%; height: 3.6em; border-block: 1px solid var(--rule); }
+  .call-body { display: grid; grid-template-columns: 1.5fr 1fr; }
+  .talk { padding: 0.8em 1.1em; max-height: 19em; overflow-y: auto; }
+  .talk .line { display: grid; grid-template-columns: 5em 1fr; gap: 0.8em; padding: 0.5em 0; border-bottom: 1px solid rgba(217, 209, 189, 0.7); animation: rise 0.25s ease-out both; }
+  .talk .line .who { padding-top: 0.25em; }
+  .talk .line.own .who { color: var(--leaf); }
+  .talk .line.you p { color: var(--ink2); }
+  .talk .line.own.latest p { font-size: 1.1em; }
+  .work { border-left: 1px solid var(--rule); background: rgba(235, 229, 214, 0.45); padding: 0.8em 1.1em; }
+  .work ol { list-style: none; margin: 0.5em 0 0; padding: 0; }
+  .work li { display: flex; gap: 0.55em; padding: 0.28em 0; font-size: 0.93em; color: var(--ink2); line-height: 1.35; animation: rise 0.25s ease-out both; }
+  .work li.agent { color: var(--leaf); font-size: 0.66em; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 0.7em; }
+  .work li .tick { flex: none; width: 1.15em; height: 1.15em; margin-top: 0.1em; border-radius: 50%; background: var(--leaf); color: var(--sheet); display: grid; place-items: center; font-size: 0.72em; font-weight: 800; }
+  .work li.verified { color: var(--leaf-deep); font-weight: 700; }
+  .slip { display: flex; border: 1px solid var(--rule); background: var(--sheet); border-radius: 3px; margin-bottom: 0.9em; animation: rise 0.3s ease-out both; }
+  .slip .stub { width: 5.4em; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0.8em 0.3em; border-right: 1.5px dashed var(--rule2); }
+  .slip .stub b { font: 500 1.25em var(--mono); }
+  .slip .info { padding: 0.65em 0.9em; min-width: 0; }
+  .tray { border-top: 1px solid var(--rule); background: var(--leaf-wash); padding: 0.75em 1.1em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; min-height: 3.5em; }
+  .tray .m-label { color: var(--leaf-deep); }
+  .tray .say { display: inline-flex; align-items: center; gap: 0.5em; background: var(--sheet); border: 1.5px solid var(--leaf); border-radius: 999px; padding: 0.42em 1em 0.42em 0.6em; font: 600 1.02em var(--serif); color: var(--ink); text-align: left; }
+  .tray .say:hover { background: #fff; }
+  .tray .say svg { flex: none; color: var(--leaf); }
+  .tray .quiet { color: var(--leaf-deep); font-size: 0.93em; }
+  .summary { padding: 1.5em 1.6em; }
+  .summary ul { list-style: none; margin: 0.9em 0 0; padding: 0; color: var(--ink2); }
+  .summary li { padding: 0.25em 0 0.25em 1.5em; position: relative; }
+  .summary li::before { content: "✓"; position: absolute; left: 0; color: var(--leaf); font-weight: 800; }
+
+  .phone { width: 14.5em; margin: 0 auto; border: 2px solid var(--ink); border-radius: 1.9em; background: var(--spine); color: var(--paper); padding: 1.6em 1.1em 1.3em; text-align: center; box-shadow: 4px 4px 0 0 var(--rule2); }
+  .phone.ringing { animation: buzz 0.9s ease-in-out infinite; }
+  @keyframes buzz { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-1.6deg); } 30% { transform: rotate(1.6deg); } 45% { transform: rotate(-1deg); } 60% { transform: rotate(0); } }
+  .phone .who { font: 600 1.35em var(--serif); margin-top: 0.9em; }
+  .phone .keys { display: flex; justify-content: center; gap: 1.6em; margin-top: 1.6em; }
+  .phone .keys button { width: 3.4em; height: 3.4em; border-radius: 50%; border: 0; display: grid; place-items: center; color: #fff; }
+
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 5.6em 1fr; gap: 0.9em; animation: rise 0.3s ease-out both; }
+  .timeline time { text-align: right; padding-top: 0.75em; font: 0.86em var(--mono); color: var(--ink2); }
+  .timeline .entry { border-left: 3px solid var(--rule2); border-bottom: 1px solid var(--rule); padding: 0.65em 0 0.65em 0.9em; }
+  .timeline .entry.good { border-left-color: var(--leaf); } .timeline .entry.wait { border-left-color: #c79a3b; }
+  .bars { display: flex; align-items: flex-end; gap: 0.5em; height: 6.5em; border-bottom: 1px solid var(--rule2); margin-top: 0.8em; }
+  .bars i { flex: 1; max-width: 1.5em; border-radius: 3px 3px 0 0; background: #2f8f5f; transform-origin: bottom; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+  .bars i.b { background: #3b57b8; }
+  @keyframes grow { from { transform: scaleY(0); } }
+
+  /* Cheat sheet and help */
+  .band { border-top: 1px solid var(--ink); background: var(--sheet); padding: 3rem 0; }
+  .band.dark { background: var(--spine); color: var(--paper); border-top: 0; }
+  .band h2 { font-size: clamp(1.7rem, 3vw, 2.2rem); }
+  .tabs { display: flex; gap: 1.4rem; border-bottom: 1px solid var(--rule); margin-top: 1.4rem; }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0.3rem 0 0.55rem; color: var(--ink3); margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+  .says { display: grid; margin-top: 0.4rem; }
+  .says > div { display: grid; grid-template-columns: 11rem 1fr; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
+  .says q { font: 1.08rem var(--serif); quotes: "“" "”"; }
+  .never { list-style: none; margin: 1.4rem 0 0; padding: 0; display: grid; gap: 0 2.5rem; }
+  .never li { padding: 0.8rem 0 0.8rem 1.6rem; border-top: 1px solid rgba(244, 240, 230, 0.2); position: relative; }
+  .never li::before { content: "✕"; position: absolute; left: 0; color: #f0a48c; font-weight: 800; }
+  details { border-bottom: 1px solid var(--rule); }
+  details summary { cursor: pointer; padding: 0.85rem 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: "+"; font: 1.2rem var(--mono); color: var(--ink3); }
+  details[open] summary::after { content: "–"; }
+  details .a { padding: 0 0 1rem; color: var(--ink2); max-width: 48rem; }
+  details .a p + p { margin-top: 0.6rem; }
+  code, pre { font: 0.88rem var(--mono); background: var(--well); border-radius: 3px; }
+  code { padding: 0.08em 0.35em; }
+  pre { padding: 0.9rem 1rem; overflow-x: auto; margin: 0.7rem 0 0; line-height: 1.5; }
+  table.plain { border-collapse: collapse; margin-top: 0.7rem; font-size: 0.95rem; }
+  table.plain td, table.plain th { text-align: left; padding: 0.4rem 1.2rem 0.4rem 0; border-bottom: 1px solid var(--rule); }
+  .two { display: grid; gap: 2.5rem; }
+  .two > * { min-width: 0; }
+  table.plain { display: block; overflow-x: auto; }
+  table.plain code { white-space: nowrap; }
+  footer { padding: 2rem 0 3rem; color: var(--ink3); font-size: 0.9rem; }
+  .addr-edit { display: none; gap: 0.5rem; margin-top: 0.6rem; }
+  .addr-edit.open { display: flex; }
+  .addr-edit input { flex: 1; min-width: 0; font: 0.9rem var(--mono); padding: 0.45rem 0.6rem; border: 1px solid var(--rule2); border-radius: 3px; background: var(--sheet); }
+
+  @media (min-width: 760px) {
+    .hero { grid-template-columns: 1.1fr 0.9fr; }
+    .desks .wrap { grid-template-columns: repeat(3, 1fr); }
+    .desk { border-top: 0; border-left: 1px solid var(--rule); padding: 1.6rem 1.6rem; }
+    .desk:first-child { border-left: 0; padding-left: 0; }
+    .never { grid-template-columns: 1fr 1fr; }
+    .two { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1120px) {
+    .stage { grid-template-columns: 12.5rem minmax(0, 1fr) 19.5rem; }
+    .chapters { flex-direction: column; overflow: visible; gap: 0.2rem; }
+    .chapters button { border-color: transparent; padding: 0.5rem 0.6rem; width: 100%; }
+    .chapters button:hover { background: var(--well); }
+    .chapters .who { display: block; margin: 0.9rem 0 0.25rem 0.6rem; }
+    .chapters .who:first-child { margin-top: 0; }
+    .coach { position: sticky; top: 4.6rem; }
+  }
+  @media (max-width: 759px) {
+    .bar nav a.plain { display: none; }
+    .screen { font-size: 11.5px; min-height: 30rem; }
+    .m-console { grid-template-columns: 1fr; }
+    .m-spine { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1em 0.3em; padding: 0.6em 0.8em; }
+    .m-spine .ctx, .m-spine .m-label, .m-spine .hide-s { display: none; }
+    .m-spine button, .m-spine span.item { width: auto; border-radius: 3px; padding: 0.35em 0.6em; gap: 0.4em; }
+    .m-login { grid-template-columns: 1fr; } .m-login .side { display: none; }
+    .call-body { grid-template-columns: 1fr; } .work { border-left: 0; border-top: 1px solid var(--rule); }
+    .m-nav .links { display: none; }
+    .m-pad { padding: 1.2em 1.1em; }
+    .m-tally { grid-template-columns: repeat(2, 1fr); }
+    .says > div { grid-template-columns: 1fr; gap: 0.1rem; }
+    .incoming { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="CareLoop guide, top of page">
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true"><path d="M24.6 9.2A11 11 0 1 0 27 16" stroke="#0b5d3b" stroke-width="3.2" stroke-linecap="round"/><circle cx="26.2" cy="9.6" r="3.1" fill="#c2401f"/></svg>
+      CareLoop
+    </a>
+    <nav>
+      <a class="plain" href="#tour">The tour</a>
+      <a class="plain" href="#say">What to say</a>
+      <a class="plain" href="#help">If something goes wrong</a>
+      <a class="btn btn-primary" data-app-link href="http://localhost:5173" target="_blank" rel="noopener">Open CareLoop</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="wrap hero">
+    <div>
+      <p class="label">A guided tour · about five minutes</p>
+      <h1>Learn CareLoop by trying it.</h1>
+      <p class="hi">बोलिए, क्लिनिक सुन रहा है।</p>
+      <p class="lede">CareLoop is a voice assistant for clinics. A patient talks to it in Hindi, English or Hinglish. It books visits, notes how the patient feels, takes their questions to the doctor, and reads the doctor’s answer back. This page lets you practise every step on a pretend copy before you open the real thing.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#tour">Start the tour</a>
+        <a class="btn btn-line" href="#say">Just show me what to say</a>
+      </div>
+    </div>
+    <div class="loop" aria-label="The CareLoop loop, in six steps">
+      <svg viewBox="0 0 400 400" role="img" aria-hidden="true">
+        <circle cx="200" cy="200" r="168" fill="none" stroke="#d9d1bd" stroke-width="1.5"/>
+        <path d="M200 32 A168 168 0 1 1 54.5 116" fill="none" stroke="#0b5d3b" stroke-width="3.5" stroke-linecap="round" opacity="0.9"/>
+        <g class="orbit"><circle cx="200" cy="32" r="8" fill="#c2401f"/></g>
+        <g id="loopNodes"></g>
+      </svg>
+      <div class="loop-card" aria-live="polite">
+        <span class="label" id="loopStep">Step 1 of 6</span>
+        <h3 id="loopTitle">The patient speaks</h3>
+        <p id="loopBody">An ordinary call, in their own words.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="desks" aria-label="The three desks">
+    <div class="wrap">
+      <button class="desk" data-jump="1">
+        <span class="label">Desk one</span>
+        <h3>The patient</h3>
+        <p>Calls CareLoop, answers calls from the clinic, and sees their visits and messages.</p>
+        <span class="go">Start here</span>
+      </button>
+      <button class="desk" data-jump="4">
+        <span class="label">Desk two</span>
+        <h3>The clinic desk</h3>
+        <p>Sees today’s visits, answers patients’ questions, and sends calls through CareLoop.</p>
+        <span class="go">Jump to the clinic</span>
+      </button>
+      <button class="desk" data-jump="8">
+        <span class="label">Desk three</span>
+        <h3>The admin office</h3>
+        <p>Looks after clinics and accounts, and sees how the whole system is doing.</p>
+        <span class="go">Jump to admin</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="tour" id="tour">
+    <div class="wrap">
+      <p class="label">The tour</p>
+      <h2>Nine steps, from the first call to the loop closing.</h2>
+      <p class="sub">The screen below is a pretend CareLoop. Click whatever is pulsing red. Where the real app wants you to speak, click the line to “say” it. Nothing here is saved anywhere.</p>
+
+      <div class="stage">
+        <div class="chapters" id="chapters" role="tablist" aria-label="Tour steps"></div>
+        <div class="frame">
+          <div class="frame-top"><i></i><i></i><i></i><span class="addr" id="addr">careloop</span><span class="demo">Practice copy</span></div>
+          <div class="screen" id="screen"></div>
+        </div>
+        <aside class="coach" id="coach" aria-live="polite"></aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="say">
+    <div class="wrap">
+      <p class="label">Cheat sheet</p>
+      <h2>What you can say to CareLoop.</h2>
+      <p class="sub" style="color:var(--ink2);margin-top:.45rem;max-width:46rem">Speak the way you normally would. It follows whichever language you use, and you can change language in the middle of a call just by speaking the other one. Wait for it to finish, or talk over it to interrupt.</p>
+      <div class="tabs" role="tablist" id="langTabs">
+        <button role="tab" aria-selected="true" data-lang="hinglish">Hinglish</button>
+        <button role="tab" aria-selected="false" data-lang="en">English</button>
+        <button role="tab" aria-selected="false" data-lang="hi">हिन्दी</button>
+      </div>
+      <div class="says" id="says"></div>
+    </div>
+  </section>
+
+  <section class="band dark">
+    <div class="wrap">
+      <p class="label" style="color:rgba(244,240,230,.55)">Where the line is</p>
+      <h2>What CareLoop will not do.</h2>
+      <ul class="never">
+        <li>Diagnose, or say whether a symptom is normal</li>
+        <li>Suggest a medicine or change a dose</li>
+        <li>Judge an emergency. It tells the caller to ring emergency services and alerts the clinic</li>
+        <li>Book, move or cancel anything without a spoken yes</li>
+        <li>Read out a clinic message before checking who has answered</li>
+        <li>Say something is done before the clinic’s records agree</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" id="help">
+    <div class="wrap two">
+      <div>
+        <p class="label">If something goes wrong</p>
+        <h2 style="margin-bottom:1rem">Common hiccups.</h2>
+        <details><summary>A page from “ngrok” appears before CareLoop</summary><div class="a"><p>That is the sharing service’s warning page. Click <b>Visit Site</b> and CareLoop opens.</p></div></details>
+        <details><summary>The browser asks to use my microphone</summary><div class="a"><p>Click <b>Allow</b>. CareLoop cannot hear you without it. Use a recent Chrome, Edge or Safari.</p></div></details>
+        <details><summary>It says no sound is reaching it</summary><div class="a"><p>The wrong microphone is selected, or it is muted. Check the microphone icon in the browser’s address bar and your computer’s sound settings.</p></div></details>
+        <details><summary>It keeps cutting itself off</summary><div class="a"><p>Its own voice is coming out of your speakers and back into the microphone. Put on headphones.</p></div></details>
+        <details><summary>It says it cannot take new requests for a little while</summary><div class="a"><p>The language service behind it has a daily allowance, and it has run out. Saying yes or no, choosing a time it offered, and calls from the clinic still work. Free-form requests work again later in the day.</p></div></details>
+        <details><summary>The call ended suddenly</summary><div class="a"><p>Each patient can be on one call at a time. If the same patient starts a call in another tab or on another device, the first one ends. It also ends if the person running CareLoop restarts it.</p></div></details>
+        <details><summary>I booked a visit but it says the clinic has not confirmed</summary><div class="a"><p>That is how it should be. A booking made by voice is a request. At the clinic desk, open <b>Appointments</b>, choose <b>Requested</b>, click <b>Review</b> and then <b>Confirm</b>.</p></div></details>
+        <details><summary>The clinic sent a call but my phone did not ring</summary><div class="a"><p>Calls always ring on the patient’s CareLoop page. Ringing a real phone is an extra that the person running CareLoop switches on, and it only dials numbers they have approved, between 8 am and 9 pm.</p></div></details>
+        <details><summary>The clinic cannot send a patient a call</summary><div class="a"><p>The patient has not agreed to that kind of call. As the patient, open <b>My details</b> and switch it on under “What my clinic may call me about”.</p></div></details>
+      </div>
+      <div>
+        <p class="label">Getting in</p>
+        <h2 style="margin-bottom:1rem">Opening the real CareLoop.</h2>
+        <p style="color:var(--ink2)">The <b>Open CareLoop</b> button on this page goes to <code id="appShown">http://localhost:5173</code>.
+          <button id="addrToggle" style="background:none;border:0;padding:0;color:var(--leaf);text-decoration:underline;text-underline-offset:3px">Change the address</button></p>
+        <div class="addr-edit" id="addrEdit">
+          <input id="addrInput" type="url" placeholder="https://…" aria-label="Address of the running CareLoop">
+          <button class="btn btn-line" id="addrSave">Save</button>
+        </div>
+        <details style="margin-top:1rem" open><summary>Signing in to a demo copy</summary><div class="a">
+          <p>The sign-in page of a demo copy has a <b>Sign in as</b> button for each desk. If it does not, use these:</p>
+          <table class="plain">
+            <tr><th>Desk</th><th>Email</th></tr>
+            <tr><td>Patient</td><td><code>asha@careloop.demo</code></td></tr>
+            <tr><td>Clinic desk</td><td><code>frontdesk.sanjeevani@careloop.demo</code></td></tr>
+            <tr><td>Admin</td><td><code>admin@careloop.demo</code></td></tr>
+          </table>
+          <p>The password for all three is <code>CareLoop@2026</code>. These are practice accounts with made-up patients.</p>
+        </div></details>
+        <details><summary>Running CareLoop on your own computer</summary><div class="a">
+          <p>You need Node.js 20 or newer and MongoDB. In the project folder:</p>
+<pre>cd backend/api
+cp .env.example .env      # fill in the values it asks for
+npm install
+npm run seed              # practice clinics, doctors and logins
+npm run dev               # the API, on port 4000
+
+cd ../../frontend
+cp .env.example .env
+npm install
+npm run dev               # the app, on http://localhost:5173</pre>
+          <p>The project’s README explains each setting. Calls need a Deepgram key and a Groq key.</p>
+        </div></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">CareLoop guide. The screens in the tour are a simplified practice copy; the real pages have more on them.</footer>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wait = (ms) => new Promise((r) => setTimeout(r, calm ? Math.min(ms, 30) : ms));
+  const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* ---------- Where the real app lives ---------- */
+  // CHANGE THIS to the address you want the "Open CareLoop" buttons to go to before sharing the file.
+  const DEFAULT_APP_URL = 'http://localhost:5173';
+  const safeUrl = (v) => { try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href.replace(/\/$/, '') : null; } catch { return null; } };
+  let stored = null; try { stored = localStorage.getItem('careloop-guide-app'); } catch {}
+  let appUrl = safeUrl(new URLSearchParams(location.search).get('app') || '') || safeUrl(stored || '') || DEFAULT_APP_URL;
+  const showApp = () => { $$('[data-app-link]').forEach((a) => (a.href = appUrl)); $('#appShown').textContent = appUrl; $('#addrInput').value = appUrl; };
+  $('#addrToggle').onclick = () => $('#addrEdit').classList.toggle('open');
+  $('#addrSave').onclick = () => { const v = safeUrl($('#addrInput').value.trim()); if (!v) { $('#addrInput').focus(); return; } appUrl = v; try { localStorage.setItem('careloop-guide-app', v); } catch {} showApp(); $('#addrEdit').classList.remove('open'); };
+  showApp();
+
+  /* ---------- The loop in the hero ---------- */
+  const LOOP = [
+    ['The patient speaks', 'An ordinary call, in their own words.'],
+    ['CareLoop works out what is needed', 'A booking, a question, an update.'],
+    ['The right agent does the work', 'Appointments, information or intake.'],
+    ['The result is checked', 'It reads the saved record back first.'],
+    ['The clinician decides', 'Medical answers come from a person.'],
+    ['CareLoop calls back', 'It reads the answer and checks it landed.'],
+  ];
+  const nodes = $('#loopNodes');
+  LOOP.forEach((_, i) => {
+    const a = (i / LOOP.length) * Math.PI * 2 - Math.PI / 2;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'node'); g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button');
+    g.setAttribute('aria-label', `Step ${i + 1}: ${LOOP[i][0]}`);
+    g.innerHTML = `<circle cx="${200 + 168 * Math.cos(a)}" cy="${200 + 168 * Math.sin(a)}" r="19"/><text x="${200 + 168 * Math.cos(a)}" y="${200 + 168 * Math.sin(a)}">${i + 1}</text>`;
+    const pick = () => { loopAt = i; paintLoop(); clearInterval(loopTimer); };
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    nodes.appendChild(g);
+  });
+  let loopAt = 0;
+  const paintLoop = () => {
+    $$('.node', nodes).forEach((n, i) => n.classList.toggle('on', i === loopAt));
+    $('#loopStep').textContent = `Step ${loopAt + 1} of 6`;
+    $('#loopTitle').textContent = LOOP[loopAt][0];
+    $('#loopBody').textContent = LOOP[loopAt][1];
+  };
+  paintLoop();
+  let loopTimer = calm ? 0 : setInterval(() => { loopAt = (loopAt + 1) % LOOP.length; paintLoop(); }, 2200);
+
+  /* ---------- Small pieces of the pretend screens ---------- */
+  const LOGO = '<span class="m-logo"><svg viewBox="0 0 32 32" width="1.4em" height="1.4em" fill="none"><path d="M24.6 9.2A11 11 0 1 0 27 16" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="26.2" cy="9.6" r="3.1" fill="#c2401f"/></svg>CareLoop</span>';
+  const PHONE_ICON = '<svg viewBox="0 0 24 24" width="1.25em" height="1.25em" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
+  const MIC_ICON = '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+  const patientNav = (now) => `<div class="m-nav" style="color:var(--leaf)">${LOGO}<span class="links" style="color:var(--ink2)">${['Home', 'Appointments', 'From my clinic', 'My details'].map((l) => (l === now ? `<b>${l}</b>` : `<span>${l}</span>`)).join('')}</span><span class="m-muted">Asha Verma</span></div>`;
+  const spine = (now, opts = {}) => {
+    const items = opts.admin
+      ? [['Overview'], ['Clinics'], ['People'], ['Escalations'], ['Audit log']]
+      : [['Today'], ['Response queue', opts.queue ?? 1], ['Calls & follow-ups', opts.calls ?? 0, true], ['Appointments'], ['Patients']];
+    return `<div class="m-spine ${opts.admin ? 'admin' : ''}">${LOGO}
+      <div class="ctx">${opts.admin ? 'Admin office' : 'Sanjeevani Family Clinic'}</div>
+      ${items.map(([label, count, red]) => `<${opts.clickable === label ? 'button data-go' : 'span'} class="item ${label === now ? 'now' : ''}">${label}${count ? `<span class="badge ${red ? 'red' : ''}">${count}</span>` : ''}</${opts.clickable === label ? 'button' : 'span'}>`).join('')}
+      ${opts.admin ? '' : '<span class="m-label hide-s">Clinic set-up</span><span class="item hide-s">Doctors</span><span class="item hide-s">Services</span><span class="item hide-s">Consulting hours</span>'}
+    </div>`;
+  };
+
+  /* ---------- The voice trace on a call ---------- */
+  let trace = null;
+  const drawTrace = () => {
+    requestAnimationFrame(drawTrace);
+    if (!trace || !trace.canvas.isConnected) return;
+    const c = trace.canvas, ctx = c.getContext('2d'), dpr = devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const need = Math.ceil(w / 3) + 1;
+    while (trace.points.length < need) trace.points.unshift({ v: 0, own: false });
+    const level = trace.mode === 'own' ? 0.55 + Math.random() * 0.4 : trace.mode === 'you' ? 0.4 + Math.random() * 0.45 : 0.02;
+    trace.phase += 0.9 + level * 1.6;
+    trace.points.push({ v: level * (Math.sin(trace.phase) * 0.62 + Math.sin(trace.phase * 2.31 + 1.1) * 0.38), own: trace.mode === 'own' });
+    while (trace.points.length > need) trace.points.shift();
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineWidth = 1;
+    for (let x = 0.5; x < w; x += 12) { ctx.strokeStyle = Math.round(x / 12) % 5 === 0 ? 'rgba(184,174,150,.85)' : 'rgba(184,174,150,.4)'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let i = 1; i < trace.points.length; i++) {
+      const a = trace.points[i - 1], b = trace.points[i];
+      ctx.strokeStyle = b.own ? '#0b5d3b' : '#1d1c18'; ctx.lineWidth = b.own ? 1.9 : 1.4;
+      ctx.beginPath(); ctx.moveTo((i - 1) * 3, h / 2 - a.v * (h / 2 - 4)); ctx.lineTo(i * 3, h / 2 - b.v * (h / 2 - 4)); ctx.stroke();
+    }
+  };
+  if (!calm) requestAnimationFrame(drawTrace);
+
+  /* ---------- Playing a call ---------- */
+  let run = 0; // changes whenever the step changes, so an old call stops talking
+  const callShell = (kind) => `
+    <div class="call">
+      <div class="call-head">
+        <div class="left"><span class="dot"></span><span class="m-label" style="color:var(--signal-deep)">${kind}</span><span class="m-num" data-timer>00:00</span><span class="m-h2" data-state>Connecting…</span></div>
+        <span class="m-btn danger" aria-hidden="true">End call</span>
+      </div>
+      <canvas></canvas>
+      <div class="call-body">
+        <div class="talk" data-talk><span class="m-label">Conversation</span></div>
+        <div class="work"><div data-slip></div><span class="m-label">What CareLoop is doing</span><ol data-work><li class="m-muted" data-empty>Each thing it looks up or saves appears here.</li></ol></div>
+      </div>
+      <div class="tray" data-tray><span class="quiet">CareLoop speaks first.</span></div>
+    </div>`;
+
+  async function playCall(root, script, onEnd) {
+    const mine = run;
+    const alive = () => mine === run && root.isConnected;
+    const talk = $('[data-talk]', root), work = $('[data-work]', root), tray = $('[data-tray]', root), state = $('[data-state]', root), slip = $('[data-slip]', root);
+    trace = { canvas: $('canvas', root), points: [], phase: 0, mode: 'idle' };
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (!alive()) return clearInterval(timer);
+      const s = Math.floor((Date.now() - started) / 1000);
+      $('[data-timer]', root).textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }, 1000);
+    const setState = (text, mode) => { state.textContent = text; if (trace) trace.mode = mode; };
+    const addLine = async (who, text, own) => {
+      $$('.latest', talk).forEach((l) => l.classList.remove('latest'));
+      const line = el(`<div class="line ${own ? 'own latest' : 'you'}"><span class="m-label who">${esc(who)}</span><p></p></div>`);
+      talk.appendChild(line);
+      const p = $('p', line), words = text.split(' ');
+      if (!own || calm) { p.textContent = text; talk.scrollTop = talk.scrollHeight; return; }
+      for (let i = 0; i < words.length; i++) {
+        if (!alive()) return;
+        p.textContent = words.slice(0, i + 1).join(' ');
+        talk.scrollTop = talk.scrollHeight;
+        await wait(48);
+      }
+    };
+    const addWork = (item) => {
+      $('[data-empty]', work)?.remove();
+      if (item.agent && work.dataset.agent !== item.agent) { work.dataset.agent = item.agent; work.appendChild(el(`<li class="agent">${esc(item.agent)}</li>`)); }
+      work.appendChild(el(`<li class="${item.verified ? 'verified' : ''}"><span class="tick">✓</span><span>${esc(item.work)}</span></li>`));
+    };
+
+    await wait(700);
+    for (let i = 0; i < script.length; i++) {
+      if (!alive()) return;
+      const item = script[i];
+      if (item.careloop) {
+        tray.innerHTML = '<span class="quiet">CareLoop is speaking…</span>';
+        setState('CareLoop is speaking', 'own');
+        await addLine('CareLoop', item.careloop, true);
+        setState('Listening', 'idle');
+        await wait(250);
+      } else if (item.work) {
+        addWork(item); await wait(420);
+      } else if (item.slip) {
+        slip.innerHTML = `<div class="slip"><div class="stub"><b>${esc(item.slip.time)}</b><span class="m-label" style="margin-top:.4em">${esc(item.slip.day)}</span></div><div class="info"><span class="m-label" style="color:var(--signal-deep)">Book this?</span><div class="m-h2" style="font-size:1.08em">${esc(item.slip.what)}</div><div class="m-muted">${esc(item.slip.who)}</div><div style="margin-top:.4em;font-weight:600">Say “yes” to go ahead, or “no” to leave it.</div></div></div>`;
+      } else if (item.clearSlip) {
+        slip.innerHTML = '';
+      } else if (item.you) {
+        const choices = Array.isArray(item.you) ? item.you : [{ text: item.you }];
+        const chosen = await new Promise((resolve) => {
+          tray.innerHTML = `<span class="m-label">${choices.length > 1 ? 'Choose what to say' : 'Your turn. Click to say it'}</span>`;
+          choices.forEach((choice) => {
+            const b = el(`<button class="say hot">${MIC_ICON}<span>${esc(choice.text)}</span></button>`);
+            b.onclick = () => resolve(choice);
+            tray.appendChild(b);
+          });
+        });
+        if (!alive()) return;
+        tray.innerHTML = '<span class="quiet">…</span>';
+        if (trace) trace.mode = 'you';
+        await addLine('Asha', chosen.text, false);
+        await wait(520);
+        setState('Working on it', 'idle');
+        await wait(380);
+        if (chosen.then) script.splice(i + 1, 0, ...chosen.then);
+      }
+    }
+    if (!alive()) return;
+    clearInterval(timer);
+    setState('Call ended', 'idle');
+    $('.dot', root).style.animation = 'none'; $('.dot', root).style.background = 'var(--rule2)';
+    tray.innerHTML = '<span class="quiet">The call is over.</span>';
+    onEnd?.();
+  }
+
+  /* ---------- The nine steps ---------- */
+  const FIRST = 'Namaste, main CareLoop bol rahi hoon, Sanjeevani Family Clinic ki taraf se. Kya meri baat Asha se ho rahi hai?';
+  const STEPS = [
+    {
+      desk: 'Patient', nav: 'Sign in', addr: 'careloop / sign in',
+      title: 'Pick a desk and sign in',
+      task: 'CareLoop has three desks. Start as the patient: click <b>Sign in as</b> next to Patient.',
+      after: 'You are in as Asha Verma, a practice patient.',
+      why: ['A demo copy of CareLoop shows these one-click buttons on its sign-in page.', 'On any other copy you type the email and password you were given.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view m-login">
+          <div class="m-pad"><div style="color:var(--leaf)">${LOGO}</div>
+            <p class="m-label" style="margin-top:2.2em">Sign in</p><div class="m-h1">Welcome back.</div>
+            <p class="m-muted" style="margin-top:.4em">Patients, clinic staff and administrators all sign in here.</p>
+            <p class="m-label" style="margin-top:1.3em">Email address</p><div class="m-field"></div>
+            <p class="m-label" style="margin-top:.8em">Password</p><div class="m-field"></div>
+            <p class="m-label" style="margin-top:1.5em">Demo accounts</p>
+            <div class="m-sheet" style="margin-top:.4em">
+              <div class="m-row"><div><b>Patient</b><div class="m-muted">Asha Verma</div></div><button class="m-btn hot" data-go>Sign in as</button></div>
+              <div class="m-row"><div><b>Clinic desk</b><div class="m-muted">Sanjeevani Family Clinic</div></div><span class="m-btn">Sign in as</span></div>
+              <div class="m-row"><div><b>Admin</b><div class="m-muted">Kavya Reddy</div></div><span class="m-btn">Sign in as</span></div>
+            </div>
+          </div>
+          <div class="side"><p class="m-label" style="color:rgba(244,240,230,.55)">Voice-first care coordination</p><div class="m-h1" style="font-size:2.4em;margin-top:.4em">Care that picks up the phone.</div><p style="font:1.3em var(--serif);opacity:.8;margin-top:.5em">बोलिए, क्लिनिक सुन रहा है।</p></div>
+        </div>`;
+        $('[data-go]', screen).onclick = () => ctx.next();
+      },
+    },
+    {
+      desk: 'Patient', nav: 'Answer the clinic’s call', addr: 'careloop / patient / home',
+      title: 'Answer the clinic’s call',
+      task: 'Asha’s doctor has asked CareLoop to check in on her. Click <b>Answer</b>, then click each line to say it. In the real app you say these lines out loud.',
+      after: 'Asha’s answers are now on her chart at the clinic, in her own words.',
+      why: ['It asks who it is speaking to before it says anything else.', 'It asks the doctor’s questions exactly as the doctor wrote them.', 'It writes down the answers and never comments on them.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad">
+          <p class="m-label">Today</p><div class="m-h1">Namaste, Asha.</div>
+          <div class="m-sheet incoming" style="margin-top:1.3em" data-card>
+            <span class="ring">${PHONE_ICON}</span>
+            <div style="flex:1;min-width:12em"><span class="m-label" style="color:var(--leaf)">Incoming call</span><div class="m-h2">CareLoop is calling for Sanjeevani Family Clinic</div><div class="m-muted">Dr. Ananya Mehta would like to know how you are doing. It is a few short questions.</div></div>
+            <span class="m-btn" style="border-color:transparent">Not now</span><button class="m-btn primary hot" data-go>${PHONE_ICON} Answer</button>
+          </div>
+          <div data-call style="margin-top:1.3em"></div>
+        </div></div>`;
+        $('[data-go]', screen).onclick = () => {
+          $('[data-card]', screen).remove();
+          const holder = $('[data-call]', screen);
+          holder.innerHTML = callShell('Clinic call');
+          playCall(holder, [
+            { careloop: FIRST },
+            { you: 'Haan, main Asha bol rahi hoon' },
+            { agent: 'Follow-up agent', work: 'Started the check-in from Sanjeevani Family Clinic' },
+            { careloop: 'Dr. Ananya Mehta ne mujhse aapka haal poochne ko kaha hai. Mere paas 2 chhote sawal hain. Aapka bukhar ab kaisa hai?' },
+            { you: 'Bukhar ab nahi hai, bas thodi kamzori hai' },
+            { careloop: 'Kya aap dawai samay par le pa rahi hain?' },
+            { you: 'Haan, dawai time par le rahi hoon' },
+            { careloop: 'Shukriya. Kya aap doctor ko aur kuch batana chahenge?' },
+            { you: 'Nahi, bas' },
+            { agent: 'Follow-up agent', work: 'Saved both answers to Asha’s chart' },
+            { careloop: 'Shukriya. Maine aapke jawab Sanjeevani Family Clinic ko bhej diye hain, aur doctor unhe dekhenge.' },
+          ], ctx.done);
+        };
+      },
+    },
+    {
+      desk: 'Patient', nav: 'Call and book a visit', addr: 'careloop / patient / home',
+      title: 'Call CareLoop and book a visit',
+      task: 'Now you call it. Click <b>Call CareLoop</b>, ask for a doctor, pick a time, and say yes.',
+      after: 'The visit is saved as a request. The clinic still has to confirm it.',
+      why: ['It only offers times that are really open. It never invents one.', 'Nothing is saved until it has read the details back and heard a yes.', 'After saving, it reads the record back from the clinic’s records before it says “done”.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad" data-home>
+          <div class="m-sheet" style="box-shadow:3px 3px 0 0 var(--rule);display:grid;grid-template-columns:1.2fr 1fr">
+            <div style="padding:1.6em 1.8em"><span class="m-label">Voice line · English · हिन्दी · Hinglish</span><div class="m-h1" style="margin-top:.4em">Just say what you need.</div><p style="font:1.2em var(--serif);color:var(--leaf);margin-top:.3em">बोलिए, हम सुन रहे हैं।</p>
+              <p class="m-muted" style="margin-top:.8em">CareLoop books and moves appointments, notes how you are feeling for your doctor, and passes your questions to the clinic.</p>
+              <button class="hot" data-go style="margin-top:1.3em;display:inline-flex;align-items:center;gap:.8em;border:0;border-radius:999px;background:var(--leaf);color:var(--sheet);padding:.45em 1.4em .45em .45em">
+                <span style="width:3em;height:3em;border-radius:50%;background:var(--sheet);color:var(--leaf);display:grid;place-items:center">${PHONE_ICON}</span>
+                <span style="text-align:left;line-height:1.2"><b style="font-size:1.1em">Call CareLoop</b><br><span style="opacity:.8">कॉल शुरू करें</span></span></button>
+            </div>
+            <div style="padding:1.6em 1.8em;border-left:1px solid var(--rule);background:rgba(235,229,214,.45)"><span class="m-label">You can say</span>
+              <p style="font:1.05em var(--serif);margin-top:.7em">“Mujhe kal shaam Dr. Mehta se milna hai.”</p><p style="font:1.05em var(--serif);margin-top:.7em;padding-top:.7em;border-top:1px solid var(--rule)">“When is my next appointment?”</p><p style="font:1.05em var(--serif);margin-top:.7em;padding-top:.7em;border-top:1px solid var(--rule)">“मुझे दो दिन से खाँसी है।”</p></div>
+          </div></div></div>`;
+        $('[data-go]', screen).onclick = () => {
+          const home = $('[data-home]', screen);
+          home.innerHTML = callShell('On call');
+          playCall(home, [
+            { careloop: 'Namaste Asha, main CareLoop bol rahi hoon. Bataiye, main aapki kya madad kar sakti hoon?' },
+            { you: 'Mujhe kal shaam Dr. Mehta se milna hai' },
+            { agent: 'Appointment agent', work: 'Looked up Dr. Ananya Mehta: 6 open times tomorrow' },
+            { careloop: 'Dr. Ananya Mehta kal 5:00 PM, 5:30 PM aur 6:00 PM par available hain, aur baad ke time bhi hain. Aapko kaunsa time theek rahega?' },
+            { you: '5:30 wala' },
+            { agent: 'Appointment agent', work: 'Held 5:30 pm and read it back for a yes' },
+            { slip: { time: '5:30', day: 'Tomorrow', what: 'General Consultation', who: 'Dr. Ananya Mehta · Sanjeevani Family Clinic' } },
+            { careloop: 'Confirm kar lijiye: Sanjeevani Family Clinic mein Dr. Ananya Mehta ke saath General Consultation, kal 5:30 PM. Kya main ise book kar doon?' },
+            { you: 'Haan, book kar do' },
+            { clearSlip: true },
+            { agent: 'Appointment agent', work: 'Saved the appointment request' },
+            { agent: 'Verification agent', work: 'Booking found in clinic records', verified: true },
+            { careloop: 'Ho gaya. Aapka request kal 5:30 PM ke liye save ho gaya hai, aur maine clinic ke records mein check kar liya hai. Clinic ko abhi ise confirm karna hai.' },
+          ], ctx.done);
+        };
+      },
+    },
+    {
+      desk: 'Patient', nav: 'Ask the doctor', addr: 'careloop / patient / home',
+      title: 'Ask the doctor, and say how you feel',
+      task: 'Stay on the call. Ask a medical question, mention a symptom, then say bye.',
+      after: 'The question is in the clinic’s queue and the cough is on Asha’s chart.',
+      why: ['It will not answer a medical question, name a medicine, or judge a symptom.', 'Questions go to the clinic’s response queue. What you report goes on your chart.', 'If you mention something like chest pain or trouble breathing, it tells you to call emergency services and alerts the clinic.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad" data-home>${callShell('On call')}</div></div>`;
+        const home = $('[data-home]', screen);
+        $('[data-talk]', home).appendChild(el('<div class="line own"><span class="m-label who">CareLoop</span><p>Ho gaya. Aapka request kal 5:30 PM ke liye save ho gaya hai.</p></div>'));
+        playCall(home, [
+          { you: 'Kya main dawai khali pet le sakti hoon?' },
+          { agent: 'Intake agent', work: 'Question added to the clinic’s response queue' },
+          { careloop: 'Main khud medical sawalon ka jawab nahi de sakti, isliye maine aapka sawal Sanjeevani Family Clinic ko bhej diya hai. Jab doctor jawab denge, main aapko padh kar suna doongi.' },
+          { you: 'Mujhe do din se khansi hai' },
+          { agent: 'Intake agent', work: 'Health update added to the patient’s timeline' },
+          { careloop: 'Batane ke liye shukriya. Maine yeh Sanjeevani Family Clinic ke liye note kar liya hai. Main khud medical salah nahi de sakti.' },
+          { you: 'Bye' },
+          { careloop: 'Apna dhyan rakhiye, Asha. Namaste.' },
+        ], async () => {
+          await wait(900);
+          if (!home.isConnected) return;
+          home.innerHTML = `<div class="call summary view"><div style="display:flex;justify-content:space-between;gap:1em;flex-wrap:wrap"><div><span class="m-label">Call ended · <span class="m-num">1m 48s</span></span><div class="m-h1" style="font-size:1.6em;margin-top:.3em">Here is what was done on this call</div></div><span class="m-stamp good big">Checked in clinic records</span></div>
+            <ul><li>General Consultation with Dr. Ananya Mehta, tomorrow at 5:30 PM</li><li>A question for the doctor, sent to the clinic</li><li>A cough for two days, noted on the chart</li></ul></div>`;
+          ctx.done();
+        });
+      },
+    },
+    {
+      desk: 'Clinic desk', nav: 'The clinic desk', addr: 'careloop / clinic / today',
+      title: 'Go to the clinic desk',
+      task: 'Sign out, then sign in with the <b>Clinic desk</b> button. This is the front desk’s page for today. Look around, then click <b>Response queue</b> in the sidebar.',
+      after: 'The red badge was Asha’s question, waiting for a person.',
+      why: ['“Today” shows the day’s visits, what is waiting for a person, and what patients reported.', 'The visit Asha booked by voice is under Appointments as “Requested”. Open it and click Confirm.', 'Clicking a patient’s name opens their chart.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view m-console">${spine('Today', { clickable: 'Response queue', queue: 1 })}
+          <div class="m-pad"><p class="m-label">Today</p><div class="m-h1" style="font-size:1.8em">Today at Sanjeevani Family Clinic</div>
+            <div class="m-tally"><div><span class="m-label">Visits today</span><strong>3</strong></div><div><span class="m-label">Waiting for you to confirm</span><strong>1</strong></div><div><span class="m-label">Questions to answer</span><strong class="red">1</strong></div><div><span class="m-label">Patient updates to read</span><strong>2</strong></div></div>
+            <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:1.2em">
+              <div class="m-sheet"><header><span class="m-h2">Today’s sheet</span></header>
+                ${[['9:30 am', 'Imran Sheikh', 'Skin Consultation'], ['10:00 am', 'Lakshmi Nair', 'Child Health Check-up'], ['5:00 pm', 'Gurpreet Singh', 'General Consultation']].map(([t, n, s]) => `<div class="m-row"><span class="m-num" style="width:5.2em">${t}</span><span style="flex:1"><b>${n}</b><div class="m-muted">${s}</div></span><span class="m-stamp good">Confirmed</span></div>`).join('')}
+              </div>
+              <div class="m-sheet"><header><span class="m-h2">Waiting for a person</span></header>
+                <div class="m-row" style="display:block"><span class="m-label">Question for a clinician · just now</span><div><b>Asha Verma</b></div><div class="m-muted">“Kya main dawai khali pet le sakti hoon?”</div></div>
+              </div>
+            </div>
+          </div></div>`;
+        const go = $('[data-go]', screen); go.classList.add('hot'); go.onclick = () => ctx.next();
+      },
+    },
+    {
+      desk: 'Clinic desk', nav: 'Answer from the queue', addr: 'careloop / clinic / queue',
+      title: 'Answer from the queue',
+      task: 'Asha’s question is waiting. Click the <b>reply box</b> to write an answer, then click <b>Send reply</b>.',
+      after: 'CareLoop is now ringing Asha to read your reply to her.',
+      why: ['Only a person answers medical questions. CareLoop never does.', 'Your reply is read out word for word, in whatever language you write it.', 'Leave the box ticked and CareLoop places the call. Untick it to only keep the reply on record.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view m-console">${spine('Response queue', { queue: 1 })}
+          <div class="m-pad"><p class="m-label">Needs a clinician</p><div class="m-h1" style="font-size:1.8em">Response queue</div>
+            <p class="m-muted" style="margin:.4em 0 1.1em">Questions patients raised with CareLoop that only a person can answer.</p>
+            <div class="m-sheet" style="display:grid;grid-template-columns:1fr 17em;gap:1.5em;padding:1.1em 1.2em" data-card>
+              <div><span class="m-label">Question for a clinician · 2 min ago</span><div class="m-h2" style="margin-top:.3em">Asha Verma</div>
+                <p style="font:1.15em/1.35 var(--serif);border-left:2px solid var(--rule2);padding-left:.8em;margin-top:.5em">“Kya main dawai khali pet le sakti hoon?”</p><div data-sent></div></div>
+              <div data-form><span class="m-label">Your reply</span>
+                <button class="m-field hot" data-box style="display:block;width:100%;height:5.2em;text-align:left;padding:.5em .7em;vertical-align:top"><span class="m-hand" data-typed></span><span class="m-muted" data-ph>Write it as you would say it to the patient.</span></button>
+                <p style="margin-top:.6em;font-size:.93em">☑ Have CareLoop call and read this out, word for word</p>
+                <button class="m-btn primary" data-send disabled style="margin-top:.7em;opacity:.45">Send reply</button></div>
+            </div>
+          </div></div>`;
+        const mine = run, typed = $('[data-typed]', screen), box = $('[data-box]', screen), send = $('[data-send]', screen);
+        const REPLY = 'Dawai hamesha khana khane ke baad lein. Khali pet na lein.';
+        box.onclick = async () => {
+          box.onclick = null; box.classList.remove('hot'); $('[data-ph]', screen).remove();
+          for (let i = 1; i <= REPLY.length; i++) { if (mine !== run) return; typed.textContent = REPLY.slice(0, i); await wait(26); }
+          send.disabled = false; send.style.opacity = 1; send.classList.add('hot');
+        };
+        send.onclick = () => {
+          $('[data-form]', screen).remove();
+          $('.m-spine .now .badge', screen)?.remove();
+          $('[data-card]', screen).style.gridTemplateColumns = '1fr';
+          $('[data-sent]', screen).innerHTML = `<div class="view" style="border-left:2px solid var(--pen);padding-left:.8em;margin-top:.9em"><p class="m-hand">${REPLY}</p><p class="m-muted" style="font-size:.9em">Replied just now · CareLoop is calling the patient to read it out</p></div><div style="margin-top:.9em"><span class="m-stamp pen">Ringing</span></div>`;
+          ctx.done();
+        };
+      },
+    },
+    {
+      desk: 'Patient', nav: 'The loop closes', addr: 'the patient’s phone',
+      title: 'The loop closes',
+      task: 'The call rings on Asha’s CareLoop page, and on her real phone if the clinic has phone calling switched on. Click the green button to <b>answer</b>. At the end, choose how Asha replies.',
+      after: 'Either way, the clinic can see what happened. That is the loop.',
+      why: ['It checks who answered before it reads anything.', 'It reads the doctor’s words exactly, then asks whether they were understood.', 'If the patient has a question, CareLoop does not answer it. It goes back to the clinic’s queue.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view m-pad" style="display:grid;grid-template-columns:auto 1fr;gap:2em;align-items:center;min-height:33rem" data-wrap>
+          <div class="phone ringing" data-phone><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for Sanjeevani Family Clinic</div>
+            <div class="keys"><button style="background:var(--signal)" aria-label="Decline" disabled>✕</button><button class="hot" style="background:#2f8f5f" data-go aria-label="Answer the call">${PHONE_ICON}</button></div></div>
+          <div data-side><div class="m-h1" style="font-size:1.7em">Asha’s phone is ringing.</div><p class="m-muted" style="margin-top:.5em;max-width:26em">The doctor replied a moment ago. CareLoop is calling to read the reply to her.</p></div>
+        </div>`;
+        $('[data-go]', screen).onclick = () => {
+          const wrap = $('[data-wrap]', screen);
+          wrap.style.cssText = ''; wrap.className = 'view m-pad';
+          wrap.innerHTML = callShell('Clinic call');
+          let outcome = '';
+          playCall(wrap, [
+            { careloop: FIRST },
+            { you: 'Haan' },
+            { agent: 'Follow-up agent', work: 'Read the clinic’s message exactly as written' },
+            { careloop: 'Aapne poocha tha: Kya main dawai khali pet le sakti hoon? Sanjeevani Family Clinic ka jawab hai: Dawai hamesha khana khane ke baad lein. Khali pet na lein. Kya aapko yeh samajh aa gaya, ya main dobara bataoon?' },
+            { you: [
+              { text: 'Samajh gayi', then: [
+                { agent: 'Follow-up agent', work: 'Marked as heard and understood' },
+                { careloop: 'Shukriya. Maine Sanjeevani Family Clinic ko bata diya hai ki aapko sandesh mil gaya.' },
+                { work: 'The clinic now sees: Heard and understood', verified: true },
+              ] },
+              { text: 'Lekin kitne din tak leni hai?', then: [
+                { agent: 'Follow-up agent', work: 'Sent the patient’s question back to the clinic' },
+                { careloop: 'Main iska jawab khud nahi de sakti, isliye maine aapka sawal Sanjeevani Family Clinic ko bhej diya hai. Clinic se koi aapko jawab dega.' },
+                { work: 'The clinic now sees: Patient had a question', verified: true },
+              ] },
+            ] },
+          ], ctx.done);
+        };
+      },
+    },
+    {
+      desk: 'Clinic desk', nav: 'The patient’s chart', addr: 'careloop / clinic / patients / asha verma',
+      title: 'Everything on one chart',
+      task: 'At the clinic desk, open <b>Patients</b> and click a name. Every call, answer, question and visit is on one timeline. Click <b>Send a message</b> to see how the clinic sends its own.',
+      after: 'That is how every clinic call starts: a message to read out, or a few check-in questions.',
+      why: ['“Read out a message” delivers your exact words and checks they were understood.', '“Check in on a patient” asks your questions and puts the answers on the chart.', 'CareLoop only places calls the patient has agreed to under My details.'],
+      build(screen, ctx) {
+        screen.innerHTML = `<div class="view m-console">${spine('Patients', { queue: 0 })}
+          <div class="m-pad"><div style="display:flex;justify-content:space-between;gap:1em;align-items:flex-end;flex-wrap:wrap;border-bottom:1px solid var(--ink);padding-bottom:.9em">
+              <div><p class="m-label">Patient chart</p><div class="m-h1">Asha Verma</div><p class="m-muted">Speaks Hinglish · may be called about reminders, check-ins and clinic messages</p></div>
+              <div style="display:flex;gap:.5em"><span class="m-btn">Check in on Asha</span><button class="m-btn primary hot" data-go>${PHONE_ICON} Send a message</button></div></div>
+            <div data-body style="margin-top:1em"><span class="m-h2">Timeline</span>
+              <ol class="timeline" style="margin-top:.5em">
+                ${[['Today', 'From clinic', 'Reply to patient’s question', '<span class="m-hand">Dawai hamesha khana khane ke baad lein.</span> <span class="m-stamp good">Heard and understood</span>', 'good'],
+                   ['Today', 'Asked', 'Question for the clinic', '“Kya main dawai khali pet le sakti hoon?”', ''],
+                   ['Today', 'Reported', 'Patient-reported update', '“Mujhe do din se khansi hai” <span class="m-stamp wait">To read</span>', 'wait'],
+                   ['Today', 'Visit', 'General Consultation with Dr. Ananya Mehta', '<span class="m-stamp wait">Requested</span> tomorrow, 5:30 pm', ''],
+                   ['Today', 'Reported', 'Check-in answers', 'Bukhar ab nahi hai, bas thodi kamzori hai', 'good']]
+                  .map(([d, kind, title, body, tone], i) => `<li style="animation-delay:${i * 90}ms"><time>${d}</time><div class="entry ${tone}"><span class="m-label">${kind}</span> <b>${title}</b><div style="margin-top:.2em">${body}</div></div></li>`).join('')}
+              </ol></div>
+          </div></div>`;
+        $('[data-go]', screen).onclick = (e) => {
+          e.currentTarget.classList.remove('hot');
+          $('[data-body]', screen).innerHTML = `<div class="m-sheet view" style="box-shadow:3px 3px 0 0 var(--rule);max-width:34em"><header><span class="m-h2">Send a call through CareLoop</span></header><div style="padding:1em">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6em"><div style="border:1px solid var(--leaf);background:var(--leaf-wash);border-radius:3px;padding:.6em .8em"><b style="color:var(--leaf-deep)">Read out a message</b><div class="m-muted">Your words, exactly as written</div></div><div style="border:1px solid var(--rule2);border-radius:3px;padding:.6em .8em"><b>Check in on a patient</b><div class="m-muted">A few questions; answers go to the chart</div></div></div>
+            <p class="m-label" style="margin-top:.9em">Message to read out</p><div class="m-field" style="height:auto;padding:.5em .7em"><span class="m-hand">Paracetamol 500 mg, ek goli din mein teen baar, khana khane ke baad.</span></div>
+            <p style="margin-top:.7em">◉ Ring now &nbsp; ○ At a set time</p>
+            <span class="m-btn primary" style="margin-top:.8em">Place the call</span></div></div>`;
+          ctx.done();
+        };
+      },
+    },
+    {
+      desk: 'Admin', nav: 'The admin office', addr: 'careloop / admin / overview',
+      title: 'The admin office',
+      task: 'Sign in with the <b>Admin</b> button to see every clinic at once. There is nothing to click here: have a look, then finish the tour.',
+      after: '',
+      why: ['Clinics: add a clinic and mark it verified, so patients can book there.', 'People: add clinic staff, and suspend an account if needed.', 'Audit log: every action, by a person or by CareLoop, with the time it happened.'],
+      build(screen, ctx) {
+        const heights = [22, 35, 30, 48, 40, 62, 55, 38, 70, 58, 80, 66, 90, 74];
+        screen.innerHTML = `<div class="view m-console">${spine('Overview', { admin: true })}
+          <div class="m-pad"><p class="m-label">Across every clinic</p><div class="m-h1" style="font-size:1.8em">Overview</div>
+            <div class="m-tally"><div><span class="m-label">Clinics</span><strong>2</strong></div><div><span class="m-label">People</span><strong>10</strong></div><div><span class="m-label">Calls this fortnight</span><strong>13</strong></div><div><span class="m-label">Clinic calls answered</span><strong>67%</strong></div></div>
+            <div class="m-sheet" style="padding:1em"><span class="m-h2">Calls per day</span><div class="m-muted" style="font-size:.9em">■ <span style="color:#2f8f5f">Patients called CareLoop</span> &nbsp; ■ <span style="color:#3b57b8">CareLoop called for the clinic</span></div>
+              <div class="bars">${heights.map((h, i) => `<i class="${i % 4 === 3 ? 'b' : ''}" style="height:${h}%;animation-delay:${i * 45}ms"></i>`).join('')}</div></div>
+            <div class="m-sheet" style="margin-top:1em"><header><span class="m-h2">Latest activity</span></header>
+              ${[['Clinic staff', 'Escalation answered'], ['Patient', 'Appointment requested'], ['CareLoop', 'Clinic call delivered']].map(([who, what]) => `<div class="m-row"><span class="m-num m-muted" style="width:5em">just now</span><span style="width:8em">${who}</span><span style="flex:1">${what}</span></div>`).join('')}</div>
+          </div></div>`;
+        ctx.done();
+      },
+    },
+  ];
+
+  /* ---------- Moving through the steps ---------- */
+  const screen = $('#screen'), coach = $('#coach'), chapters = $('#chapters');
+  const finished = new Set();
+  let at = 0;
+
+  const paintChapters = () => {
+    chapters.innerHTML = '';
+    let desk = '';
+    STEPS.forEach((step, i) => {
+      if (step.desk !== desk) { desk = step.desk; chapters.appendChild(el(`<span class="label who">${desk}</span>`)); }
+      const b = el(`<button role="tab" aria-selected="${i === at}" class="${i === at ? 'now' : ''} ${finished.has(i) ? 'done' : ''}"><span class="n">${finished.has(i) && i !== at ? '✓' : i + 1}</span><span>${step.nav}</span></button>`);
+      b.onclick = () => go(i);
+      chapters.appendChild(b);
+    });
+    const now = $('.now', chapters);
+    if (now) chapters.scrollLeft = now.offsetLeft - chapters.clientWidth / 2 + now.offsetWidth / 2;
+  };
+
+  const paintCoach = (done) => {
+    const step = STEPS[at], last = at === STEPS.length - 1;
+    coach.className = `coach ${done ? 'done' : ''}`;
+    coach.innerHTML = `<span class="label">${step.desk} · step ${at + 1} of ${STEPS.length}</span><h3>${step.title}</h3>
+      <p class="do">${step.task}</p>
+      ${step.after ? `<p class="after"><b>What just happened.</b> ${step.after}</p>` : ''}
+      <ul class="why">${step.why.map((w) => `<li>${w}</li>`).join('')}</ul>
+      <div class="nav"><button class="btn btn-line" data-back ${at === 0 ? 'disabled' : ''}>Back</button><span class="count">${at + 1} / ${STEPS.length}</span><button class="btn ${done ? 'btn-primary' : 'btn-line'}" data-next>${last ? 'Finish' : 'Next'}</button></div>`;
+    $('[data-back]', coach).onclick = () => go(at - 1);
+    $('[data-next]', coach).onclick = () => (last ? finish() : go(at + 1));
+  };
+
+  function go(n) {
+    if (n < 0 || n >= STEPS.length) return;
+    at = n; run += 1;
+    $('#addr').textContent = STEPS[at].addr;
+    screen.scrollTop = 0;
+    paintCoach(false);
+    STEPS[at].build(screen, {
+      next: () => { finished.add(at); go(at + 1); },
+      done: () => { finished.add(at); paintChapters(); paintCoach(true); },
+    });
+    paintChapters();
+  }
+
+  function finish() {
+    finished.add(at); run += 1;
+    paintChapters();
+    $('#addr').textContent = 'careloop';
+    screen.innerHTML = `<div class="view m-pad" style="max-width:44em;margin:0 auto;padding-top:2.6em">
+      <span class="m-stamp good big">Tour complete</span>
+      <div class="m-h1" style="margin-top:.7em">That is the whole loop.</div>
+      <ol style="margin:1em 0 0;padding:0;list-style:none">${LOOP.map(([t, b], i) => `<li style="display:grid;grid-template-columns:2.4em 1fr;padding:.55em 0;border-top:1px solid var(--rule)"><span class="m-num m-muted">0${i + 1}</span><span><b>${t}.</b> <span class="m-muted">${b}</span></span></li>`).join('')}</ol>
+      <div style="display:flex;gap:.6em;flex-wrap:wrap;margin-top:1.4em"><a class="btn btn-primary" data-app-link target="_blank" rel="noopener" href="${esc(appUrl)}">Open the real CareLoop</a><button class="btn btn-line" data-again>Take the tour again</button></div>
+      <p class="m-muted" style="margin-top:1em">In the real app you speak instead of clicking. Headphones help.</p></div>`;
+    $('[data-again]', screen).onclick = () => { finished.clear(); go(0); };
+    coach.className = 'coach';
+    coach.innerHTML = `<span class="label">Done</span><h3>Now try the real one</h3><p class="do">Open CareLoop, sign in as the patient, and say the same lines out loud. The cheat sheet below has more things to say.</p>
+      <ul class="why"><li>Allow the microphone when the browser asks.</li><li>Wait for CareLoop to finish, or talk over it to interrupt.</li><li>Nothing is booked until you hear the details and say yes.</li></ul>
+      <div class="nav"><button class="btn btn-line" data-back>Back</button><a class="btn btn-primary" href="#say">What to say</a></div>`;
+    $('[data-back]', coach).onclick = () => go(STEPS.length - 1);
+  }
+
+  $$('[data-jump]').forEach((b) => (b.onclick = () => { go(Number(b.dataset.jump)); $('#tour').scrollIntoView(); }));
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea, [contenteditable]')) return;
+    const r = $('#tour').getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) return;
+    if (e.key === 'ArrowRight') go(at + 1);
+    if (e.key === 'ArrowLeft') go(at - 1);
+  });
+  go(0);
+
+  /* ---------- Cheat sheet ---------- */
+  const SAY = [
+    ['Book a visit', 'I want to see Dr. Mehta tomorrow evening', 'Mujhe kal shaam Dr. Mehta se milna hai', 'मुझे कल शाम डॉक्टर मेहता से मिलना है'],
+    ['Find the next free time', 'When is the skin doctor free next?', 'Skin doctor kab available hain?', 'स्किन डॉक्टर कब मिलेंगे?'],
+    ['Check your visits', 'When is my appointment?', 'Mera appointment kab hai?', 'मेरा अपॉइंटमेंट कब है?'],
+    ['Move a visit', 'Move my appointment to Friday morning', 'Mera appointment Friday subah kar do', 'मेरा अपॉइंटमेंट शुक्रवार सुबह कर दीजिए'],
+    ['Cancel a visit', 'Cancel my appointment', 'Mera appointment cancel kar do', 'मेरा अपॉइंटमेंट कैंसल कर दीजिए'],
+    ['Ask about the clinic', 'What is the clinic’s address?', 'Clinic ka address kya hai?', 'क्लिनिक का पता क्या है?'],
+    ['Prepare for a test', 'How do I prepare for my test?', 'Test ke liye kya taiyari karni hai?', 'टेस्ट के लिए क्या तैयारी करनी है?'],
+    ['Say how you feel', 'I have had a cough for two days', 'Mujhe do din se khansi hai', 'मुझे दो दिन से खाँसी है'],
+    ['Ask the doctor', 'Can I take the medicine on an empty stomach?', 'Kya main dawai khali pet le sakti hoon?', 'क्या मैं दवाई खाली पेट ले सकती हूँ?'],
+    ['Ask for a person', 'I want to talk to someone at the clinic', 'Mujhe staff se baat karni hai', 'मुझे स्टाफ़ से बात करनी है'],
+    ['Agree', 'Yes, book it', 'Haan, book kar do', 'हाँ, बुक कर दो'],
+    ['Refuse', 'No, leave it', 'Nahi, rehne do', 'नहीं, रहने दो'],
+    ['Hear it again', 'Please repeat that', 'Ek baar aur bataiye', 'एक बार और बताइए'],
+    ['End the call', 'Bye', 'Bye', 'बाय'],
+  ];
+  const paintSay = (lang) => {
+    const col = { en: 1, hinglish: 2, hi: 3 }[lang];
+    $('#says').innerHTML = SAY.map((row) => `<div><span class="label">${row[0]}</span><q>${row[col]}</q></div>`).join('');
+    $$('#langTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.lang === lang)));
+  };
+  $$('#langTabs button').forEach((b) => (b.onclick = () => paintSay(b.dataset.lang)));
+  paintSay('hinglish');
+})();
+</script>
+</body>
+</html>

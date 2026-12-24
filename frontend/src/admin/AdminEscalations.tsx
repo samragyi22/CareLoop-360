@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CATEGORY_LABEL, URGENCY } from '../clinic/queueLabels';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Pagination } from '../components/Pagination';
-import { StatusPill } from '../components/StatusPill';
+import { Button, Field, PageHeader, Select, Sheet, Spinner, Stamp, type StampTone } from '../components/ui';
 import { api, getApiErrorMessage } from '../services/api';
 import type { PaginatedResult, PaginationMeta } from '../services/types';
+import { formatClock, formatDayTime, formatRelativeDay } from '../utils/format';
+
+type EscalationStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
 
 interface AdminEscalationItem {
   _id: string;
@@ -14,10 +19,29 @@ interface AdminEscalationItem {
   reasonCategory: string;
   urgency: 'LOW' | 'MEDIUM' | 'HIGH' | 'EMERGENCY';
   summary: string;
-  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+  // The patient's own words, and the clinic's reply once there is one.
+  patientQuestion?: string | null;
+  response?: string | null;
+  respondedAt?: string | null;
+  status: EscalationStatus;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
+}
+
+const STATUS: Record<EscalationStatus, { label: string; tone: StampTone }> = {
+  OPEN: { label: 'Open', tone: 'wait' },
+  ACKNOWLEDGED: { label: 'Seen', tone: 'pen' },
+  RESOLVED: { label: 'Resolved', tone: 'good' },
+};
+
+const URGENCY_ORDER: AdminEscalationItem['urgency'][] = ['EMERGENCY', 'HIGH', 'MEDIUM', 'LOW'];
+
+function categoryLabel(code: string): string {
+  const known = (CATEGORY_LABEL as Record<string, string>)[code];
+  if (known) return known;
+  const words = code.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function AdminEscalations() {
@@ -33,6 +57,8 @@ export function AdminEscalations() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The row being marked, so its buttons can show they are busy.
+  const [changingId, setChangingId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -52,7 +78,7 @@ export function AdminEscalations() {
       setItems(data.data.items);
       setPagination(data.data.pagination);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load escalation records.'));
+      setError(getApiErrorMessage(err, 'We could not open the escalations.'));
     } finally {
       setLoading(false);
     }
@@ -62,162 +88,202 @@ export function AdminEscalations() {
     void loadData();
   }, [loadData]);
 
-  const updateStatus = async (id: string, status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED') => {
+  const updateStatus = async (id: string, status: EscalationStatus) => {
     setError(null);
+    setChangingId(id);
     try {
       await api.patch(`/admin/escalations/${id}`, { status });
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update escalation status.'));
+      setError(getApiErrorMessage(err, 'We could not update this escalation.'));
+    } finally {
+      setChangingId(null);
     }
   };
 
+  const filtering = Boolean(statusFilter || urgencyFilter);
+  const clearFilters = () => {
+    setStatusFilter('');
+    setUrgencyFilter('');
+    setPage(1);
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Escalations</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Review patient human-escalation records across clinics. Patient details are minimized to
-          coordination essentials; all status updates are logged in Audit Logs.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        eyebrow="Across every clinic"
+        title="Escalations"
+        lede="Every time CareLoop stopped and handed a patient to a person instead of answering itself."
+      />
 
-      <div className="flex flex-wrap gap-3">
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All statuses</option>
-          <option value="OPEN">OPEN</option>
-          <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-          <option value="RESOLVED">RESOLVED</option>
-        </select>
-        <select
-          aria-label="Filter by urgency"
-          value={urgencyFilter}
-          onChange={(e) => {
-            setUrgencyFilter(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All urgencies</option>
-          <option value="EMERGENCY">EMERGENCY</option>
-          <option value="HIGH">HIGH</option>
-          <option value="MEDIUM">MEDIUM</option>
-          <option value="LOW">LOW</option>
-        </select>
-      </div>
-
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
-
-      {loading ? (
-        <div className="h-56 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No escalations found"
-          description="Escalations created during voice coordination will appear here."
-        />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Patient / Clinic</th>
-                  <th className="px-4 py-3">Category / Urgency</th>
-                  <th className="px-4 py-3">Summary</th>
-                  <th className="px-4 py-3">Status / Staff</th>
-                  <th className="px-4 py-3">Timestamps</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((esc) => (
-                  <tr key={esc._id}>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">
-                        {esc.patientId?.userId?.name ?? 'Patient'}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {esc.clinicId?.name ?? 'General / Unassigned'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="text-xs font-medium text-slate-800">
-                          {esc.reasonCategory.replace(/_/g, ' ')}
-                        </span>
-                        <StatusPill
-                          label={esc.urgency}
-                          tone={
-                            esc.urgency === 'EMERGENCY' || esc.urgency === 'HIGH'
-                              ? 'error'
-                              : esc.urgency === 'MEDIUM'
-                                ? 'warn'
-                                : 'neutral'
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td className="max-w-xs px-4 py-3 text-xs text-slate-700">{esc.summary}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1">
-                        <StatusPill
-                          label={esc.status}
-                          tone={
-                            esc.status === 'RESOLVED'
-                              ? 'ok'
-                              : esc.status === 'ACKNOWLEDGED'
-                                ? 'info'
-                                : 'warn'
-                          }
-                        />
-                        {esc.acknowledgedByUserId?.name && (
-                          <span className="text-[11px] text-slate-500">
-                            By {esc.acknowledgedByUserId.name}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[11px] text-slate-500">
-                      <div>Created: {new Date(esc.createdAt).toLocaleString()}</div>
-                      {esc.resolvedAt && (
-                        <div>Resolved: {new Date(esc.resolvedAt).toLocaleString()}</div>
-                      )}
-                    </td>
-                    <td className="space-x-2 whitespace-nowrap px-4 py-3 text-right">
-                      {esc.status === 'OPEN' && (
-                        <button
-                          type="button"
-                          onClick={() => void updateStatus(esc._id, 'ACKNOWLEDGED')}
-                          className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100"
-                        >
-                          Acknowledge
-                        </button>
-                      )}
-                      {esc.status !== 'RESOLVED' && (
-                        <button
-                          type="button"
-                          onClick={() => void updateStatus(esc._id, 'RESOLVED')}
-                          className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                        >
-                          Resolve
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination pagination={pagination} onPageChange={setPage} />
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:items-end">
+          <Field label="Status" className="sm:w-44">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Any status</option>
+              {(Object.keys(STATUS) as EscalationStatus[]).map((s) => (
+                <option key={s} value={s}>
+                  {STATUS[s].label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Urgency" className="sm:w-44">
+            <Select
+              value={urgencyFilter}
+              onChange={(e) => {
+                setUrgencyFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Any urgency</option>
+              {URGENCY_ORDER.map((u) => (
+                <option key={u} value={u}>
+                  {URGENCY[u].label}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
+        {!loading && items.length > 0 && (
+          <p className="pb-1 text-sm text-ink-3">
+            <span className="num text-ink">{pagination.total}</span>{' '}
+            {pagination.total === 1 ? 'escalation' : 'escalations'}
+            {filtering ? ' found' : ''}
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-4">
+          <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
+
+      {loading && items.length === 0 ? (
+        <Spinner label="Opening the escalations" />
+      ) : items.length === 0 ? (
+        filtering ? (
+          <EmptyState
+            title="Nothing matches that"
+            description="No escalation has this status and urgency. Try a wider search."
+            action={<Button onClick={clearFilters}>Show all escalations</Button>}
+          />
+        ) : (
+          <EmptyState
+            title="No escalations yet"
+            description="When CareLoop cannot or should not answer a patient itself, it hands the call to a person and writes it down here."
+          />
+        )
+      ) : (
+        <>
+          <Sheet flush className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div className="overflow-x-auto" aria-busy={loading}>
+              <table className="ledger">
+                <thead>
+                  <tr>
+                    <th>Raised</th>
+                    <th>Patient</th>
+                    <th>What it is about</th>
+                    <th>Urgency</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((esc) => {
+                    const urgency = URGENCY[esc.urgency] ?? { label: esc.urgency, tone: 'mute' as StampTone };
+                    const status = STATUS[esc.status] ?? { label: esc.status, tone: 'mute' as StampTone };
+                    const question = esc.patientQuestion?.trim();
+                    const showSummary = esc.summary && esc.summary.trim() !== question;
+                    const busy = changingId === esc._id;
+                    return (
+                      <tr key={esc._id}>
+                        <td className="num whitespace-nowrap text-sm text-ink-2">
+                          <p className="text-ink">{formatRelativeDay(esc.createdAt)}</p>
+                          <p className="mt-0.5 text-ink-3">{formatClock(esc.createdAt)}</p>
+                        </td>
+                        <td className="min-w-[11rem]">
+                          <p className="font-semibold text-ink">{esc.patientId?.userId?.name ?? 'Patient'}</p>
+                          <p className="mt-0.5 text-sm text-ink-3">
+                            {esc.clinicId?.name ?? 'No clinic chosen yet'}
+                          </p>
+                        </td>
+                        <td className="min-w-[17rem] max-w-md">
+                          <p className="label">{categoryLabel(esc.reasonCategory)}</p>
+                          {question && <p className="mt-1 text-ink">“{question}”</p>}
+                          {showSummary && (
+                            <p className={`mt-1 ${question ? 'text-sm text-ink-3' : 'text-ink-2'}`}>{esc.summary}</p>
+                          )}
+                          {esc.response && (
+                            <div className="mt-2 border-l-2 border-pen pl-3">
+                              <p className="hand">{esc.response}</p>
+                              {esc.respondedAt && (
+                                <p className="mt-0.5 text-xs text-ink-3">
+                                  Answered {formatDayTime(esc.respondedAt)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <Stamp tone={urgency.tone}>{urgency.label}</Stamp>
+                        </td>
+                        <td className="whitespace-nowrap">
+                          <Stamp tone={status.tone}>{status.label}</Stamp>
+                          {esc.acknowledgedByUserId?.name && (
+                            <p className="mt-1 text-sm text-ink-3">by {esc.acknowledgedByUserId.name}</p>
+                          )}
+                          {esc.resolvedAt && (
+                            <p className="num mt-0.5 text-xs text-ink-3">{formatDayTime(esc.resolvedAt)}</p>
+                          )}
+                        </td>
+                        <td>
+                          <div className="flex justify-end gap-1.5">
+                            {esc.status === 'OPEN' && (
+                              <Button
+                                small
+                                variant="quiet"
+                                disabled={busy}
+                                onClick={() => void updateStatus(esc._id, 'ACKNOWLEDGED')}
+                              >
+                                Mark as seen
+                              </Button>
+                            )}
+                            {esc.status !== 'RESOLVED' && (
+                              <Button
+                                small
+                                variant="line"
+                                disabled={busy}
+                                onClick={() => void updateStatus(esc._id, 'RESOLVED')}
+                              >
+                                Resolve
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination pagination={pagination} onPageChange={setPage} />
+          </Sheet>
+          <p className="mt-3 text-sm text-ink-3">
+            Anything you mark here is written to the{' '}
+            <Link to="/admin/audit-logs" className="link">
+              audit log
+            </Link>
+            .
+          </p>
+        </>
       )}
     </div>
   );

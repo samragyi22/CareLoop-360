@@ -24,9 +24,18 @@ export interface IEscalation extends Document {
   reasonCategory: EscalationCategory;
   urgency: EscalationUrgency;
   summary: string;
+  // What the patient actually asked, so a clinician can answer it.
+  patientQuestion: string;
   status: EscalationStatus;
   acknowledgedByUserId: Types.ObjectId | null;
   resolvedAt: Date | null;
+  // The clinician's reply, and the call that reads it to the patient.
+  response: string;
+  respondedByUserId: Types.ObjectId | null;
+  respondedAt: Date | null;
+  responseOutreachId: Types.ObjectId | null;
+  // Set when the question came up while CareLoop was delivering a clinic message.
+  sourceOutreachId: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -67,11 +76,42 @@ const escalationSchema = new Schema<IEscalation>(
       minlength: 4,
       maxlength: 500,
     },
+    patientQuestion: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 800,
+    },
     status: {
       type: String,
       enum: ESCALATION_STATUSES,
       required: true,
       default: 'OPEN',
+    },
+    response: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 1000,
+    },
+    respondedByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    respondedAt: {
+      type: Date,
+      default: null,
+    },
+    responseOutreachId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Outreach',
+      default: null,
+    },
+    sourceOutreachId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Outreach',
+      default: null,
     },
     acknowledgedByUserId: {
       type: Schema.Types.ObjectId,

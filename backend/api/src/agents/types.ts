@@ -1,12 +1,17 @@
+import type { InteractionOutcomeType } from '../models/Interaction';
 import type { VoiceTicketIdentity } from '../voice/tickets';
 
+// The orchestrator (CentralSupervisor) delegates each turn to one of these.
 export type AgentType =
-  | 'CLINIC_DISCOVERY'
-  | 'DOCTOR_DISCOVERY'
+  | 'INTAKE'
   | 'APPOINTMENT'
-  | 'CLINIC_INFO'
+  | 'INFORMATION'
+  | 'FOLLOW_UP'
   | 'HUMAN_ESCALATION'
+  | 'VERIFICATION'
   | 'GENERAL';
+
+export type ReplyLanguage = 'hi' | 'hinglish' | 'en';
 
 export type ConfirmationAction = 'BOOK' | 'RESCHEDULE' | 'CANCEL';
 
@@ -68,6 +73,7 @@ export interface CompactClinic {
 export interface CompactDoctor {
   id: string;
   clinicId: string;
+  clinicName: string;
   name: string;
   specialty: string;
 }
@@ -108,38 +114,97 @@ export interface CompactAppointment {
   preparationInstructions: string;
 }
 
+// What a tool found, in a shape the reply templates can say aloud without another model call.
+export type ReplyView =
+  | { kind: 'CONFIRM' }
+  | {
+      kind: 'SLOTS';
+      doctorName: string;
+      date: string;
+      timezone: string;
+      times: string[];
+      totalOpen: number;
+      requestedTime?: string;
+      moving: boolean;
+    }
+  | {
+      kind: 'NO_SLOTS';
+      doctorName: string;
+      date: string;
+      timezone: string;
+      nextDate?: string;
+      nextTimes?: string[];
+      moving: boolean;
+    }
+  | { kind: 'CHOOSE_DOCTOR'; doctors: CompactDoctor[]; notFound?: string }
+  | { kind: 'NO_DOCTORS'; specialty?: string }
+  | { kind: 'CHOOSE_SERVICE'; doctorName: string; services: string[] }
+  | { kind: 'EXISTING_APPOINTMENT'; appointment: CompactAppointment }
+  | { kind: 'DOCTORS'; doctors: CompactDoctor[] }
+  | { kind: 'CLINICS'; clinics: CompactClinic[] }
+  | {
+      kind: 'CLINIC_INFO';
+      clinic: CompactClinic;
+      street: string;
+      hours: { days: number[]; start: string; end: string } | null;
+      doctorCount: number;
+      services: string[];
+    }
+  | { kind: 'SERVICES'; clinicName: string; services: Array<{ name: string; minutes: number }> }
+  | { kind: 'APPOINTMENTS'; appointments: CompactAppointment[] }
+  | { kind: 'CHOOSE_APPOINTMENT'; appointments: CompactAppointment[]; action: 'MOVE' | 'CANCEL' }
+  | { kind: 'NO_APPOINTMENTS' }
+  | { kind: 'PREP'; serviceName: string; instructions: string | null }
+  | { kind: 'HEALTH_UPDATE_SAVED'; clinicName: string | null; questionSent: boolean }
+  | { kind: 'QUESTION_SENT'; clinicName: string | null }
+  | { kind: 'STAFF_REQUEST_SENT'; clinicName: string | null }
+  | { kind: 'SLOT_NOT_OFFERED' }
+  | { kind: 'ASK_DATE'; doctorName: string };
+
+export interface SlotPurpose {
+  kind: 'BOOK' | 'RESCHEDULE';
+  appointmentId?: string;
+  reason?: string;
+}
+
 export interface ConversationState {
-  activeIntent: string | null;
   activeAgent: AgentType | null;
   workflowStep:
     | 'IDLE'
-    | 'DISCOVERING_CLINIC'
-    | 'DISCOVERING_DOCTOR'
-    | 'SELECTING_SERVICE'
+    | 'DISCOVERING'
     | 'CHECKING_AVAILABILITY'
     | 'AWAITING_CONFIRMATION'
+    | 'DELIVERING_MESSAGE'
     | 'ESCALATED';
+  language: ReplyLanguage;
   specialty: string | null;
-  locationHint: string | null;
   preferredDate: string | null;
 
   lastClinics: CompactClinic[];
   lastDoctors: CompactDoctor[];
   lastServices: CompactService[];
   lastSlots: CompactSlot[];
+  // The times actually read out, in order, so "the second one" can be resolved.
+  offeredTimes: string[];
   lastAppointments: CompactAppointment[];
+  slotPurpose: SlotPurpose | null;
 
   selectedClinic: CompactClinic | null;
   selectedDoctor: CompactDoctor | null;
   selectedService: CompactService | null;
-  selectedSlot: CompactSlot | null;
   selectedAppointment: CompactAppointment | null;
 
   pendingConfirmation: PendingConfirmation | null;
-  // Set strictly by deterministic backend confirmation check when the user explicitly says yes
-  // to an already-presented pendingConfirmation. Never settable by the LLM.
+  // Set only by the backend when the patient explicitly says yes to the confirmation that was
+  // read out. The model can never set it.
   confirmationVerifiedForId: string | null;
 }
+
+// Anything worth showing in the live call worksheet or keeping in the call record.
+export type TraceEvent =
+  | { type: 'agent'; agent: AgentType }
+  | { type: 'step'; agent: AgentType; tool: string; ok: boolean; label: string }
+  | { type: 'outcome'; outcome: InteractionOutcomeType; refId: string | null; label: string };
 
 export interface AgentContext {
   sessionId: string;
@@ -148,8 +213,11 @@ export interface AgentContext {
   meta: { ipAddress: string | null; userAgent: string | null };
   state: ConversationState;
   signal: AbortSignal;
+  // The patient's words for this turn, for tools that must record them exactly.
+  utterance: string;
+  emit: (event: TraceEvent) => void;
 }
 
 export type ToolResult<T = unknown> =
-  | { ok: true; data: T }
-  | { ok: false; errorCode: string; message: string };
+  | { ok: true; data: T; view?: ReplyView; note?: string }
+  | { ok: false; errorCode: string; message: string; view?: ReplyView; note?: string };

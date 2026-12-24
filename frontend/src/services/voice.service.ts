@@ -7,6 +7,7 @@ export interface VoiceStatus {
   ttsModel: string;
   llmModel: string;
   supportedLanguages: string[];
+  llmBudget?: Array<{ model: string; remainingRequests: number | null; available: boolean }>;
 }
 
 export interface VoiceSessionTicket {
@@ -21,9 +22,11 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   return data.data;
 }
 
-export async function createVoiceSession(): Promise<VoiceSessionTicket> {
+// Pass `outreachId` when the patient is answering a call CareLoop placed for their clinic.
+export async function createVoiceSession(outreachId?: string): Promise<VoiceSessionTicket> {
   const { data } = await api.post<{ success: boolean; data: VoiceSessionTicket }>(
-    '/voice/session'
+    '/voice/session',
+    outreachId ? { outreachId } : {}
   );
   return data.data;
 }

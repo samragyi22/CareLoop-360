@@ -2,6 +2,7 @@ import http from 'http';
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { env } from './config/env';
+import { startScheduler, stopScheduler } from './jobs/scheduler';
 import { logger } from './utils/logger';
 import { attachVoiceGateway, closeVoiceGateway } from './voice/voiceGateway';
 
@@ -21,6 +22,7 @@ async function startServer(): Promise<void> {
       environment: env.NODE_ENV,
       allowedOrigins: env.allowedOrigins,
     });
+    if (env.RUN_SCHEDULER) startScheduler();
   });
 }
 
@@ -37,6 +39,7 @@ async function shutdown(signal: string): Promise<void> {
   forceExitTimer.unref();
 
   try {
+    stopScheduler();
     await closeVoiceGateway();
     if (server) {
       await new Promise<void>((resolve, reject) => {

@@ -6,6 +6,10 @@ export interface VoiceTicketIdentity {
   name: string;
   preferredLanguage: string;
   timezone: string;
+  // Set when the patient is answering a call CareLoop placed for the clinic.
+  outreachId: string | null;
+  // How the patient is connected. A phone call has no screen, so everything waiting is read out.
+  channel?: 'BROWSER' | 'PHONE';
 }
 
 interface StoredTicket {
@@ -31,16 +35,20 @@ function hashTicket(rawTicket: string): string {
   return crypto.createHash('sha256').update(rawTicket).digest('hex');
 }
 
-export function issueVoiceTicket(identity: VoiceTicketIdentity): {
+// `ttlMs` is longer for a phone call: the phone has to ring and be picked up before it is used.
+export function issueVoiceTicket(
+  identity: VoiceTicketIdentity,
+  ttlMs = TICKET_TTL_MS
+): {
   ticket: string;
   expiresInMs: number;
 } {
   const ticket = crypto.randomBytes(32).toString('base64url');
   pendingTickets.set(hashTicket(ticket), {
     identity,
-    expiresAt: Date.now() + TICKET_TTL_MS,
+    expiresAt: Date.now() + ttlMs,
   });
-  return { ticket, expiresInMs: TICKET_TTL_MS };
+  return { ticket, expiresInMs: ttlMs };
 }
 
 export function consumeVoiceTicket(rawTicket: string): VoiceTicketIdentity | null {
