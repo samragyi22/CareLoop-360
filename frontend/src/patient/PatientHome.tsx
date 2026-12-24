@@ -1,217 +1,184 @@
-import { ArrowRight, CalendarClock, CalendarPlus, Shield } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState } from '../components/EmptyState';
+import { AppointmentSlip } from '../components/AppointmentSlip';
 import { ErrorBanner } from '../components/ErrorBanner';
-import {
-  getAppointmentStatusTone,
-  getConfirmationLabel,
-  StatusPill,
-} from '../components/StatusPill';
+import { Notice, Sheet, Spinner, Stamp } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
 import { getApiErrorMessage } from '../services/api';
+import {
+  declineClinicCall,
+  fetchMyClinicCalls,
+  type PatientCallHistoryItem,
+  type RingingCall,
+} from '../services/care.service';
 import { fetchPatientOverview, type PatientDashboardData } from '../services/patient.service';
-import { VoiceAssistantCard } from './VoiceAssistantCard';
+import { formatAgo, formatLongDay } from '../utils/format';
+import { CallSheet } from '../voice/CallSheet';
+import { IncomingCall } from '../voice/IncomingCall';
+import { useVoiceCall } from '../voice/useVoiceCall';
+
+const KIND_LABEL: Record<PatientCallHistoryItem['kind'], string> = {
+  INSTRUCTION: 'Instruction',
+  DOCTOR_REPLY: 'Doctor’s reply',
+  FOLLOW_UP: 'Check-in',
+  APPOINTMENT_REMINDER: 'Reminder',
+};
 
 export function PatientHome() {
-  const [data, setData] = useState<PatientDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const firstName = user?.name.split(/\s+/)[0] ?? 'there';
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const [overview, setOverview] = useState<PatientDashboardData | null>(null);
+  const [ringing, setRinging] = useState<RingingCall[]>([]);
+  const [history, setHistory] = useState<PatientCallHistoryItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [snoozed, setSnoozed] = useState<string[]>([]);
+
+  const load = useCallback(async () => {
     try {
-      setData(await fetchPatientOverview());
+      const [data, calls] = await Promise.all([fetchPatientOverview(), fetchMyClinicCalls()]);
+      setOverview(data);
+      setRinging(calls.ringing);
+      setHistory(calls.history);
+      setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load your patient overview.'));
-    } finally {
-      setLoading(false);
+      setError(getApiErrorMessage(err, 'We could not load your page.'));
     }
   }, []);
 
+  const call = useVoiceCall({ onWorkflowUpdate: load });
+
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void load();
+  }, [load]);
+
+  // A clinic call can start ringing at any time, so keep looking while no call is in progress.
+  useEffect(() => {
+    if (call.isActive) return;
+    const timer = window.setInterval(() => void load(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [call.isActive, load]);
+
+  const waiting = ringing.filter((r) => !snoozed.includes(r._id));
+  const incoming = !call.isActive && call.state !== 'ended' ? waiting[0] : undefined;
+
+  const decline = async (id: string) => {
+    setSnoozed((ids) => [...ids, id]);
+    await declineClinicCall(id).catch(() => undefined);
+  };
+
+  const upcoming = overview?.upcomingAppointments ?? [];
+  const recentFromClinic = history.filter((h) => h.status !== 'MISSED').slice(0, 3);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Welcome{data?.patient.userId.name ? `, ${data.patient.userId.name}` : ''}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Manage your appointments, preparation instructions, and communication preferences.
-          </p>
+          <p className="label">{formatLongDay(new Date())}</p>
+          <h1 className="display mt-1.5 text-[2.5rem] text-ink sm:text-[3rem]">Namaste, {firstName}.</h1>
         </div>
-        <Link
-          to="/patient/book"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-        >
-          <CalendarPlus className="h-4 w-4" />
-          Request Appointment
-        </Link>
-      </div>
+        {snoozed.length > 0 && waiting.length === 0 && ringing.length > 0 && (
+          <button type="button" className="link" onClick={() => setSnoozed([])}>
+            {ringing.length} clinic {ringing.length === 1 ? 'call is' : 'calls are'} still waiting
+          </button>
+        )}
+      </header>
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
-      <VoiceAssistantCard onWorkflowUpdate={() => void loadData()} />
-
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white" />
-          ))}
-        </div>
-      ) : (
-        data && (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Upcoming
-                </p>
-                <p className="mt-2 text-3xl font-semibold text-slate-900">
-                  {data.stats.upcomingCount}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Pending Requests
-                </p>
-                <p className="mt-2 text-3xl font-semibold text-slate-900">
-                  {data.stats.pendingRequests}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Confirmed Upcoming
-                </p>
-                <p className="mt-2 text-3xl font-semibold text-slate-900">
-                  {data.stats.confirmedUpcoming}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-                  <Shield className="h-3.5 w-3.5 text-teal-700" />
-                  Granted Consents
-                </div>
-                <p className="mt-2 text-3xl font-semibold text-slate-900">
-                  {data.stats.grantedConsents}
-                </p>
-              </div>
-            </div>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900">Upcoming Appointments</h2>
-                <Link
-                  to="/patient/appointments"
-                  className="inline-flex items-center gap-1 text-sm font-medium text-teal-700 hover:underline"
-                >
-                  View all <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              {data.upcomingAppointments.length === 0 ? (
-                <EmptyState
-                  title="No upcoming appointments"
-                  description="Request an appointment with a verified clinic when you are ready."
-                  action={
-                    <Link
-                      to="/patient/book"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-teal-800"
-                    >
-                      <CalendarPlus className="h-4 w-4" />
-                      Request Appointment
-                    </Link>
-                  }
-                />
-              ) : (
-                <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  {data.upcomingAppointments.map((appt) => (
-                    <div
-                      key={appt._id}
-                      className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-900">
-                            {appt.serviceId?.name ?? 'Service'}
-                          </span>
-                          <StatusPill
-                            label={appt.status}
-                            tone={getAppointmentStatusTone(appt.status)}
-                          />
-                          <StatusPill
-                            label={getConfirmationLabel(appt.confirmationStatus)}
-                            tone={
-                              appt.confirmationStatus === 'PROVIDER_CONFIRMED'
-                                ? 'ok'
-                                : appt.confirmationStatus === 'CLINIC_CONFIRMED'
-                                  ? 'info'
-                                  : 'neutral'
-                            }
-                          />
-                        </div>
-                        <p className="text-sm text-slate-600">
-                          {appt.clinicId?.name} &middot; {appt.doctorId?.name} (
-                          {appt.doctorId?.specialty})
-                        </p>
-                        <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                          <CalendarClock className="h-3.5 w-3.5" />
-                          {new Date(appt.appointmentDate).toLocaleString()} ({appt.timezone})
-                        </p>
-                      </div>
-                      <Link
-                        to="/patient/appointments"
-                        className="shrink-0 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Manage
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">Recent Activity</h2>
-              {data.recentAppointments.length === 0 ? (
-                <p className="rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-500">
-                  No appointment activity recorded yet.
-                </p>
-              ) : (
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <ul className="divide-y divide-slate-100 text-sm">
-                    {data.recentAppointments.map((item) => (
-                      <li
-                        key={item._id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
-                      >
-                        <div>
-                          <span className="font-medium text-slate-900">
-                            {item.serviceId?.name}
-                          </span>{' '}
-                          <span className="text-slate-500">at {item.clinicId?.name}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <StatusPill
-                            label={item.status}
-                            tone={getAppointmentStatusTone(item.status)}
-                          />
-                          <span className="text-xs text-slate-500">
-                            {new Date(item.updatedAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-          </>
-        )
+      {overview && overview.stats.grantedConsents === 0 && (
+        <Notice tone="wait">
+          Your clinic cannot call you with reminders or instructions yet.{' '}
+          <Link to="/patient/profile" className="font-semibold underline underline-offset-2">
+            Choose what it may call you about
+          </Link>
+          .
+        </Notice>
       )}
+
+      {incoming && (
+        <IncomingCall
+          call={incoming}
+          more={waiting.length - 1}
+          onAnswer={() => call.start(incoming._id)}
+          onDecline={() => void decline(incoming._id)}
+        />
+      )}
+
+      <CallSheet call={call} patientName={firstName} />
+
+      <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr]">
+        <section>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="title text-[1.35rem] text-ink">Your next visits</h2>
+            <Link to="/patient/appointments" className="link text-sm">
+              All appointments
+            </Link>
+          </div>
+          {!overview ? (
+            <Spinner label="Looking up your appointments" />
+          ) : upcoming.length === 0 ? (
+            <div className="rounded-[3px] border border-dashed border-rule-2 px-5 py-8">
+              <p className="text-ink-2">You have nothing booked.</p>
+              <p className="mt-1 text-ink-3">
+                Call CareLoop above and say who you want to see, or{' '}
+                <Link to="/patient/book" className="link">
+                  pick a time yourself
+                </Link>
+                .
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {upcoming.slice(0, 3).map((appointment) => (
+                <AppointmentSlip key={appointment._id} appointment={appointment} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <Sheet
+          title="From your clinic"
+          action={
+            <Link to="/patient/messages" className="link">
+              See everything
+            </Link>
+          }
+          flush
+        >
+          {recentFromClinic.length === 0 ? (
+            <p className="px-5 py-6 text-ink-3">
+              When your doctor sends an instruction or answers a question, CareLoop reads it to you on
+              a call and keeps a copy here.
+            </p>
+          ) : (
+            <ul className="divide-y divide-rule">
+              {recentFromClinic.map((item) => (
+                <li key={item._id} className="px-5 py-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="label">
+                      {KIND_LABEL[item.kind]} · {item.doctorId?.name ?? item.clinicId?.name}
+                    </span>
+                    <span className="text-xs text-ink-3">{formatAgo(item.deliveredAt ?? item.scheduledFor)}</span>
+                  </div>
+                  {item.kind === 'FOLLOW_UP' ? (
+                    <p className="mt-1 text-ink-2">You answered {item.questions.length} check-in questions.</p>
+                  ) : (
+                    <p className={item.kind === 'APPOINTMENT_REMINDER' ? 'mt-1 text-ink-2' : 'hand mt-1'}>
+                      {item.message}
+                    </p>
+                  )}
+                  {item.status === 'NEEDS_CLARIFICATION' && (
+                    <Stamp tone="wait" className="mt-2">
+                      Your question is with the clinic
+                    </Stamp>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Sheet>
+      </div>
     </div>
   );
 }

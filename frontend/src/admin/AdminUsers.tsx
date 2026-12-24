@@ -5,7 +5,8 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
-import { StatusPill } from '../components/StatusPill';
+import { StatusPill, type BadgeTone } from '../components/StatusPill';
+import { Button, Field, Input, PageHeader, Select, Sheet, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import {
   assignUserClinic,
@@ -17,6 +18,19 @@ import {
 } from '../services/admin.service';
 import { getApiErrorMessage } from '../services/api';
 import type { ClinicRecord, PaginationMeta } from '../services/types';
+import { formatDay } from '../utils/format';
+
+const ROLE_LABEL: Record<AdminUserRecord['role'], string> = {
+  PATIENT: 'Patient',
+  CLINIC_STAFF: 'Clinic staff',
+  ADMIN: 'Administrator',
+};
+
+const ACCOUNT: Record<AdminUserRecord['status'], { label: string; tone: BadgeTone }> = {
+  ACTIVE: { label: 'Active', tone: 'ok' },
+  SUSPENDED: { label: 'Suspended', tone: 'error' },
+  PENDING: { label: 'Pending', tone: 'warn' },
+};
 
 export function AdminUsers() {
   const { user: currentUser } = useAuth();
@@ -43,6 +57,8 @@ export function AdminUsers() {
   const [password, setPassword] = useState('');
   const [clinicId, setClinicId] = useState('');
   const [saving, setSaving] = useState(false);
+  // A failed save is reported inside the form, where the person is looking.
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [statusTarget, setStatusTarget] = useState<{
     user: AdminUserRecord;
@@ -69,7 +85,7 @@ export function AdminUsers() {
       setClinics(clinicRes.items);
       if (!clinicId && clinicRes.items[0]) setClinicId(clinicRes.items[0]._id);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load users.'));
+      setError(getApiErrorMessage(err, 'We could not open the list of people.'));
     } finally {
       setLoading(false);
     }
@@ -79,10 +95,15 @@ export function AdminUsers() {
     void loadData();
   }, [loadData]);
 
+  const openAddStaff = () => {
+    setFormError(null);
+    setModalOpen(true);
+  };
+
   const handleProvisionStaff = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       await provisionClinicStaff({
         name,
@@ -98,7 +119,7 @@ export function AdminUsers() {
       setPassword('');
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to provision clinic staff account.'));
+      setFormError(getApiErrorMessage(err, 'We could not create this account.'));
     } finally {
       setSaving(false);
     }
@@ -113,7 +134,8 @@ export function AdminUsers() {
       setStatusTarget(null);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update account status.'));
+      setStatusTarget(null);
+      setError(getApiErrorMessage(err, 'We could not change this account.'));
     } finally {
       setStatusUpdating(false);
     }
@@ -125,157 +147,187 @@ export function AdminUsers() {
       await assignUserClinic(userId, nextClinicId);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to assign clinic.'));
+      setError(getApiErrorMessage(err, 'We could not move this person to that clinic.'));
     }
   };
 
+  const filtering = Boolean(search.trim() || roleFilter || statusFilter);
+  const clearFilters = () => {
+    setSearch('');
+    setRoleFilter('');
+    setStatusFilter('');
+    setPage(1);
+  };
+
+  const suspending = statusTarget?.nextStatus === 'SUSPENDED';
+  // An account that was never switched on is activated; one that was suspended is reactivated.
+  const switchOn = statusTarget?.user.status === 'SUSPENDED' ? 'Reactivate' : 'Activate';
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Users & Staff</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Provision authorized clinic staff accounts and manage account status. Public
-            registration remains PATIENT-only.
-          </p>
+    <div>
+      <PageHeader
+        eyebrow="Accounts"
+        title="People"
+        lede="Everyone who can sign in to CareLoop. Patients create their own accounts; clinic staff are added here."
+        actions={
+          <Button
+            variant="primary"
+            icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+            disabled={clinics.length === 0}
+            title={clinics.length === 0 ? 'Add a clinic first, so there is somewhere for them to work.' : undefined}
+            onClick={openAddStaff}
+          >
+            Add clinic staff
+          </Button>
+        }
+      />
+
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:items-end">
+          <Field label="Find a person" className="col-span-2 sm:w-64">
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Name or email"
+              className="[&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:grayscale"
+            />
+          </Field>
+          <Field label="Role" className="sm:w-44">
+            <Select
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Everyone</option>
+              <option value="PATIENT">Patients</option>
+              <option value="CLINIC_STAFF">Clinic staff</option>
+              <option value="ADMIN">Administrators</option>
+            </Select>
+          </Field>
+          <Field label="Account" className="sm:w-40">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Any status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="PENDING">Pending</option>
+            </Select>
+          </Field>
         </div>
-        <button
-          type="button"
-          disabled={clinics.length === 0}
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          <UserPlus className="h-4 w-4" />
-          Provision Clinic Staff
-        </button>
+        {!loading && users.length > 0 && (
+          <p className="pb-1 text-sm text-ink-3">
+            <span className="num text-ink">{pagination.total}</span>{' '}
+            {pagination.total === 1 ? 'person' : 'people'}
+            {filtering ? ' found' : ''}
+          </p>
+        )}
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Search name or email..."
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:w-64"
-        />
-        <select
-          aria-label="Filter by role"
-          value={roleFilter}
-          onChange={(e) => {
-            setRoleFilter(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All roles</option>
-          <option value="PATIENT">PATIENT</option>
-          <option value="CLINIC_STAFF">CLINIC_STAFF</option>
-          <option value="ADMIN">ADMIN</option>
-        </select>
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All statuses</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="SUSPENDED">SUSPENDED</option>
-          <option value="PENDING">PENDING</option>
-        </select>
-      </div>
+      {error && (
+        <div className="mb-4">
+          <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
-
-      {loading ? (
-        <div className="h-56 animate-pulse rounded-xl border border-slate-200 bg-white" />
+      {loading && users.length === 0 ? (
+        <Spinner label="Looking up accounts" />
       ) : users.length === 0 ? (
-        <EmptyState title="No users found" description="Adjust filters to view user accounts." />
+        filtering ? (
+          <EmptyState
+            title="No one matches that"
+            description="Check the spelling, or look across every role and account status."
+            action={<Button onClick={clearFilters}>Show everyone</Button>}
+          />
+        ) : (
+          <EmptyState
+            title="No accounts yet"
+            description="Patients appear here when they register. Clinic staff appear when you add them."
+          />
+        )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+        <Sheet flush className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <div className="overflow-x-auto" aria-busy={loading}>
+            <table className="ledger">
+              <thead>
                 <tr>
-                  <th className="px-5 py-3">User</th>
-                  <th className="px-5 py-3">Role</th>
-                  <th className="px-5 py-3">Assigned Clinic</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th>Person</th>
+                  <th>Role</th>
+                  <th>Works at</th>
+                  <th>Joined</th>
+                  <th>Account</th>
+                  <th aria-label="Actions" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {users.map((u) => {
                   const isSelf = currentUser?.id === u._id;
+                  const account = ACCOUNT[u.status] ?? { label: u.status, tone: 'neutral' as BadgeTone };
+                  // A staff member's clinic may sit beyond the first fifty we fetched.
+                  const nextStep =
+                    u.status === 'ACTIVE' ? 'Suspend' : u.status === 'SUSPENDED' ? 'Reactivate' : 'Activate';
+                  const clinicMissing =
+                    u.clinicId && !clinics.some((c) => c._id === u.clinicId?._id) ? u.clinicId : null;
                   return (
                     <tr key={u._id}>
-                      <td className="px-5 py-3">
-                        <p className="font-medium text-slate-900">{u.name}</p>
-                        <p className="text-xs text-slate-500">{u.email}</p>
+                      <td className="min-w-[13rem]">
+                        <p className="font-semibold text-ink">{u.name}</p>
+                        <p className="mt-0.5 text-sm text-ink-3">{u.email}</p>
                       </td>
-                      <td className="px-5 py-3">
-                        <StatusPill
-                          label={u.role}
-                          tone={u.role === 'ADMIN' ? 'info' : 'neutral'}
-                        />
-                      </td>
-                      <td className="px-5 py-3 text-xs text-slate-600">
+                      <td className="whitespace-nowrap text-ink-2">{ROLE_LABEL[u.role] ?? u.role}</td>
+                      <td>
                         {u.role === 'CLINIC_STAFF' ? (
-                          <select
-                            aria-label={`Assign clinic for ${u.name}`}
+                          <Select
+                            aria-label={`Clinic where ${u.name} works`}
                             value={u.clinicId?._id ?? ''}
                             onChange={(e) => void handleClinicAssign(u._id, e.target.value)}
-                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                            className="min-w-[13rem] py-1.5 text-sm"
                           >
                             <option value="" disabled>
-                              Unassigned
+                              No clinic yet
                             </option>
+                            {clinicMissing && <option value={clinicMissing._id}>{clinicMissing.name}</option>}
                             {clinics.map((c) => (
                               <option key={c._id} value={c._id}>
                                 {c.name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         ) : (
-                          '—'
+                          <span className="text-ink-3">—</span>
                         )}
                       </td>
-                      <td className="px-5 py-3">
-                        <StatusPill
-                          label={u.status}
-                          tone={
-                            u.status === 'ACTIVE'
-                              ? 'ok'
-                              : u.status === 'SUSPENDED'
-                                ? 'error'
-                                : 'warn'
-                          }
-                        />
+                      <td className="num whitespace-nowrap text-sm text-ink-2">{formatDay(u.createdAt)}</td>
+                      <td>
+                        <StatusPill label={account.label} tone={account.tone} />
                       </td>
-                      <td className="px-5 py-3 text-right">
-                        {!isSelf && (
-                          <button
-                            type="button"
+                      <td className="text-right">
+                        {isSelf ? (
+                          <span className="whitespace-nowrap text-sm text-ink-3">This is you</span>
+                        ) : (
+                          <Button
+                            small
+                            variant={u.status === 'ACTIVE' ? 'quiet' : 'line'}
+                            aria-label={`${nextStep} ${u.name}`}
                             onClick={() =>
                               setStatusTarget({
                                 user: u,
                                 nextStatus: u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE',
                               })
                             }
-                            className={`rounded-lg border px-3 py-1 text-xs font-medium ${
-                              u.status === 'ACTIVE'
-                                ? 'border-red-200 text-red-700 hover:bg-red-50'
-                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                            }`}
                           >
-                            {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                          </button>
+                            {nextStep}
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -285,122 +337,71 @@ export function AdminUsers() {
             </table>
           </div>
           <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
+        </Sheet>
       )}
 
-      <Modal
-        open={modalOpen}
-        title="Provision Clinic Staff Account"
-        onClose={() => setModalOpen(false)}
-      >
+      <Modal open={modalOpen} title="Add clinic staff" onClose={() => setModalOpen(false)}>
         <form onSubmit={handleProvisionStaff} className="space-y-4">
-          <div>
-            <label htmlFor="s-name" className="block text-sm font-medium text-slate-700">
-              Full Name
-            </label>
-            <input
-              id="s-name"
-              required
-              minLength={2}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+          <p className="text-ink-2">
+            They will sign in with this email and password, and see only the clinic you choose.
+          </p>
+          {formError && <ErrorBanner message={formError} />}
+          <Field label="Full name">
+            <Input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Email">
+              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Phone (optional)">
+              <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
           </div>
-          <div>
-            <label htmlFor="s-email" className="block text-sm font-medium text-slate-700">
-              Email Address
-            </label>
-            <input
-              id="s-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="s-phone" className="block text-sm font-medium text-slate-700">
-              Phone (optional)
-            </label>
-            <input
-              id="s-phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="s-clinic" className="block text-sm font-medium text-slate-700">
-              Assigned Clinic
-            </label>
-            <select
-              id="s-clinic"
-              required
-              value={clinicId}
-              onChange={(e) => setClinicId(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
+          <Field label="Clinic">
+            <Select required value={clinicId} onChange={(e) => setClinicId(e.target.value)}>
               {clinics.map((c) => (
                 <option key={c._id} value={c._id}>
-                  {c.name} ({c.verificationStatus})
+                  {c.name}
+                  {c.verificationStatus === 'VERIFIED' ? '' : ' (not verified yet)'}
                 </option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="s-pw" className="block text-sm font-medium text-slate-700">
-              Initial Password
-            </label>
-            <input
-              id="s-pw"
+            </Select>
+          </Field>
+          <Field label="First password" hint="At least 8 characters, with a letter and a number.">
+            <Input
               type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500">
-              Min 8 characters with at least one letter and one number. Hashed immediately with
-              bcrypt.
-            </p>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
+          </Field>
+          <div className="flex justify-end gap-2 border-t border-rule pt-4">
+            <Button variant="quiet" onClick={() => setModalOpen(false)} disabled={saving}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {saving ? 'Creating...' : 'Create Staff Account'}
-            </button>
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              Create account
+            </Button>
           </div>
         </form>
       </Modal>
 
       <ConfirmModal
         open={Boolean(statusTarget)}
-        title={
-          statusTarget?.nextStatus === 'SUSPENDED' ? 'Suspend account' : 'Activate account'
-        }
+        title={suspending ? 'Suspend this account?' : `${switchOn} this account?`}
         message={
           statusTarget
-            ? statusTarget.nextStatus === 'SUSPENDED'
-              ? `Suspend ${statusTarget.user.email}? Active refresh tokens will be revoked immediately.`
-              : `Reactivate ${statusTarget.user.email}?`
+            ? suspending
+              ? `${statusTarget.user.name} (${statusTarget.user.email}) will be signed out straight away and will not be able to sign in again until you reactivate the account.`
+              : `${statusTarget.user.name} (${statusTarget.user.email}) will be able to sign in${
+                  switchOn === 'Reactivate' ? ' again' : ''
+                }.`
             : ''
         }
-        confirmLabel={statusTarget?.nextStatus === 'SUSPENDED' ? 'Suspend' : 'Activate'}
-        tone={statusTarget?.nextStatus === 'SUSPENDED' ? 'danger' : 'primary'}
+        confirmLabel={suspending ? 'Suspend account' : `${switchOn} account`}
+        tone={suspending ? 'danger' : 'primary'}
         loading={statusUpdating}
         onConfirm={() => void handleConfirmStatus()}
         onClose={() => setStatusTarget(null)}

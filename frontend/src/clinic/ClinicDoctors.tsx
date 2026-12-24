@@ -4,7 +4,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
-import { StatusPill } from '../components/StatusPill';
+import { Button, Field, Input, PageHeader, Sheet, Spinner, Stamp } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
 import { createDoctor, fetchClinicDoctors, updateDoctor } from '../services/clinic.service';
 import type { DoctorRecord, PaginationMeta } from '../services/types';
@@ -26,6 +26,8 @@ export function ClinicDoctors() {
   const [name, setName] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [saving, setSaving] = useState(false);
+  // Shown inside the form, so a failed save is not hidden behind it.
+  const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -35,7 +37,7 @@ export function ClinicDoctors() {
       setItems(res.items);
       setPagination(res.pagination);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load doctors.'));
+      setError(getApiErrorMessage(err, 'We could not load the doctors. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -49,6 +51,7 @@ export function ClinicDoctors() {
     setEditing(null);
     setName('');
     setSpecialty('');
+    setFormError(null);
     setModalOpen(true);
   };
 
@@ -56,13 +59,14 @@ export function ClinicDoctors() {
     setEditing(doc);
     setName(doc.name);
     setSpecialty(doc.specialty);
+    setFormError(null);
     setModalOpen(true);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       if (editing) {
         await updateDoctor(editing._id, { name, specialty });
@@ -72,7 +76,7 @@ export function ClinicDoctors() {
       setModalOpen(false);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to save doctor.'));
+      setFormError(getApiErrorMessage(err, 'That did not save. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -84,142 +88,122 @@ export function ClinicDoctors() {
       await updateDoctor(doc._id, { active: !doc.active });
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update doctor status.'));
+      setError(getApiErrorMessage(err, `We could not change bookings for ${doc.name}.`));
     }
   };
 
+  const firstLoad = loading && items.length === 0;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Doctors</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Manage doctors and specialties associated with your clinic.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-        >
-          <Plus className="h-4 w-4" />
-          Add Doctor
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        eyebrow="Clinic set-up"
+        title="Doctors"
+        lede="The doctors patients can book with. CareLoop only offers appointments with a doctor whose bookings are open."
+        actions={
+          <Button variant="primary" icon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+            Add doctor
+          </Button>
+        }
+      />
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      <div className="space-y-5">
+        {error && <ErrorBanner message={error} onRetry={loadData} />}
 
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No doctors added yet"
-          description="Add your clinic’s doctors so availability schedules and appointment requests can be assigned."
-          action={
-            <button
-              type="button"
-              onClick={openCreate}
-              className="rounded-lg bg-sky-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              Add first doctor
-            </button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Name</th>
-                  <th className="px-5 py-3">Specialty</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((doc) => (
-                  <tr key={doc._id}>
-                    <td className="px-5 py-3 font-medium text-slate-900">{doc.name}</td>
-                    <td className="px-5 py-3 text-slate-600">{doc.specialty}</td>
-                    <td className="px-5 py-3">
-                      <StatusPill
-                        label={doc.active ? 'Active' : 'Inactive'}
-                        tone={doc.active ? 'ok' : 'neutral'}
-                      />
-                    </td>
-                    <td className="space-x-2 px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(doc)}
-                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void toggleActive(doc)}
-                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {doc.active ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
+        {firstLoad ? (
+          <Spinner label="Opening the doctors list" />
+        ) : items.length === 0 ? (
+          !error && (
+            <EmptyState
+              title="No doctors on the list yet"
+              description="Add each doctor who sees patients here. Once a doctor has consulting hours, patients can book with them."
+              action={
+                <Button variant="primary" onClick={openCreate}>
+                  Add the first doctor
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <Sheet flush className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div className="overflow-x-auto">
+              <table className="ledger">
+                <thead>
+                  <tr>
+                    <th>Doctor</th>
+                    <th>Specialty</th>
+                    <th>Bookings</th>
+                    <th aria-label="Actions" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
-      )}
+                </thead>
+                <tbody>
+                  {items.map((doc) => (
+                    <tr key={doc._id}>
+                      <td className={`whitespace-nowrap align-middle font-semibold ${doc.active ? 'text-ink' : 'text-ink-3'}`}>
+                        {doc.name}
+                      </td>
+                      <td className={`whitespace-nowrap align-middle ${doc.active ? 'text-ink-2' : 'text-ink-3'}`}>
+                        {doc.specialty}
+                      </td>
+                      <td className="align-middle">
+                        {doc.active ? <Stamp tone="good">Open</Stamp> : <Stamp tone="mute">Closed</Stamp>}
+                      </td>
+                      <td className="align-middle">
+                        <div className="flex justify-end gap-2">
+                          <Button small onClick={() => openEdit(doc)}>
+                            Edit
+                          </Button>
+                          <Button
+                            small
+                            variant="quiet"
+                            className="min-w-[8.25rem] justify-start"
+                            onClick={() => void toggleActive(doc)}
+                          >
+                            {doc.active ? 'Close bookings' : 'Reopen bookings'}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination pagination={pagination} onPageChange={setPage} />
+          </Sheet>
+        )}
+      </div>
 
       <Modal
         open={modalOpen}
-        title={editing ? 'Edit Doctor' : 'Add Doctor'}
+        title={editing ? 'Edit doctor' : 'Add a doctor'}
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="doc-name" className="block text-sm font-medium text-slate-700">
-              Doctor Name
-            </label>
-            <input
-              id="doc-name"
+          {formError && <ErrorBanner message={formError} />}
+          <Field label="Name" hint="As patients know them, for example Dr. Meera Iyer.">
+            <Input
               required
               minLength={2}
+              autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
-          <div>
-            <label htmlFor="doc-spec" className="block text-sm font-medium text-slate-700">
-              Specialty
-            </label>
-            <input
-              id="doc-spec"
+          </Field>
+          <Field label="Specialty" hint="For example General medicine, Dermatology, Pediatrics.">
+            <Input
               required
               minLength={2}
               value={specialty}
               onChange={(e) => setSpecialty(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
+          </Field>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
+            <Button variant="quiet" onClick={() => setModalOpen(false)} disabled={saving}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Doctor'}
-            </button>
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editing ? 'Save changes' : 'Add doctor'}
+            </Button>
           </div>
         </form>
       </Modal>

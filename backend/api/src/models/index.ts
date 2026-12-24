@@ -41,3 +41,33 @@ export {
 } from './Consent';
 export { RefreshToken, type IRefreshToken } from './RefreshToken';
 export { AuditLog, type IAuditLog } from './AuditLog';
+export {
+  HealthUpdate,
+  HEALTH_UPDATE_SOURCES,
+  SYMPTOM_SEVERITIES,
+  type IHealthUpdate,
+  type HealthUpdateSource,
+  type SymptomSeverity,
+} from './HealthUpdate';
+export {
+  Outreach,
+  OUTREACH_KINDS,
+  OUTREACH_CATEGORIES,
+  OUTREACH_STATUSES,
+  OPEN_OUTREACH_STATUSES,
+  type IOutreach,
+  type OutreachKind,
+  type OutreachCategory,
+  type OutreachStatus,
+} from './Outreach';
+export { Caregiver, CAREGIVER_STATUSES, type ICaregiver, type CaregiverStatus } from './Caregiver';
+export {
+  Interaction,
+  INTERACTION_DIRECTIONS,
+  INTERACTION_OUTCOME_TYPES,
+  type IInteraction,
+  type InteractionDirection,
+  type InteractionOutcomeType,
+  type InteractionStep,
+} from './Interaction';
+export { Task, TASK_STATUSES, type ITask, type TaskStatus } from './Task';

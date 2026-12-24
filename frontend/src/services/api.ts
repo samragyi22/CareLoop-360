@@ -1,10 +1,30 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 const rawApiUrl = import.meta.env.VITE_API_URL;
-export const API_BASE_URL = (rawApiUrl && rawApiUrl.trim().length > 0
+const configuredApiUrl = (rawApiUrl && rawApiUrl.trim().length > 0
   ? rawApiUrl.trim()
   : 'http://localhost:4000/api/v1'
 ).replace(/\/+$/, '');
+
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+
+// When the page is opened through a tunnel, an API address on "localhost" would mean the
+// visitor's own computer. The dev server forwards /api to the real API, so use this page's address.
+function resolveApiBaseUrl(): string {
+  if (typeof window === 'undefined') return configuredApiUrl;
+  try {
+    const api = new URL(configuredApiUrl);
+    if (LOCAL_HOST.test(api.hostname) && !LOCAL_HOST.test(window.location.hostname)) {
+      return `${window.location.origin}${api.pathname}`.replace(/\/+$/, '');
+    }
+  } catch {
+    // not an absolute address: use it as written
+  }
+  return configuredApiUrl;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
+const THROUGH_TUNNEL = API_BASE_URL !== configuredApiUrl;
 
 let accessToken: string | null = null;
 
@@ -21,6 +41,8 @@ export const api = axios.create({
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    // ngrok's free plan puts a warning page in front of requests that do not carry this.
+    ...(THROUGH_TUNNEL ? { 'ngrok-skip-browser-warning': '1' } : {}),
   },
   timeout: 15000,
 });
@@ -79,25 +101,25 @@ api.interceptors.response.use(
   }
 );
 
+// What to tell a person when a request fails. Field paths and status codes are for developers, so
+// only the server's own sentence is passed through; otherwise the caller's plain fallback is used.
 export function getApiErrorMessage(err: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(err)) {
-    const data = err.response?.data as
-      | {
-          error?: {
-            message?: string;
-            details?: Array<{ path?: string; message?: string }>;
-          };
-        }
+    if (err.code === 'ECONNABORTED') return 'That took too long. Please try again.';
+    if (!err.response) return 'CareLoop is not reachable right now. Check your connection and try again.';
+    const data = err.response.data as
+      | { error?: { code?: string; message?: string; details?: unknown } }
       | undefined;
-    const detailMsg = data?.error?.details
-      ?.map((d) => (d.path ? `${d.path}: ${d.message}` : d.message))
-      .filter(Boolean)
-      .join('; ');
-    if (detailMsg) return detailMsg;
+    const details = Array.isArray(data?.error?.details)
+      ? (data.error.details as Array<{ message?: string }>)
+          .map((d) => d.message)
+          .filter((m): m is string => Boolean(m))
+      : [];
+    if (details.length > 0) return [...new Set(details)].join('. ');
+    if (err.response.status === 429) return 'Too many tries in a short time. Please wait a minute and try again.';
+    if (err.response.status >= 500) return fallback;
     if (data?.error?.message) return data.error.message;
-    if (err.code === 'ECONNABORTED') return 'Request timed out. Please try again.';
-    if (!err.response) return 'Unable to reach the CareLoop API server.';
+    return fallback;
   }
-  if (err instanceof Error) return err.message;
   return fallback;
 }

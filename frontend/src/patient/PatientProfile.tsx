@@ -1,333 +1,451 @@
+import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { StatusPill } from '../components/StatusPill';
+import { Button, Field, Input, Notice, PageHeader, Select, Sheet, Spinner, Stamp } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
+import {
+  authorizeCaregiver,
+  fetchMyCaregivers,
+  revokeCaregiver,
+  type CaregiverRecord,
+} from '../services/care.service';
 import {
   fetchPatientConsents,
   fetchPatientOverview,
   savePatientConsent,
   updatePatientProfile,
 } from '../services/patient.service';
-import type {
-  CommunicationChannel,
-  ConsentPurpose,
-  ConsentRecord,
-  ConsentStatus,
-} from '../services/types';
+import type { ConsentPurpose, ConsentRecord, PatientProfileRecord } from '../services/types';
+import { formatDay } from '../utils/format';
+import { getBrowserTimeZone, sameClock } from '../utils/timezone';
 
-const CONSENT_ITEMS: Array<{ purpose: ConsentPurpose; channel: CommunicationChannel; label: string }> = [
-  { purpose: 'APPOINTMENT_REMINDERS', channel: 'VOICE_CALL', label: 'Appointment Reminders (Phone Voice)' },
-  { purpose: 'FOLLOW_UP_CALLS', channel: 'VOICE_CALL', label: 'Follow-Up Calls (Phone Voice)' },
-  { purpose: 'PREPARATION_INSTRUCTIONS', channel: 'BROWSER_VOICE', label: 'Prep Instructions (Browser Voice)' },
-  { purpose: 'VOICE_RECORDING', channel: 'VOICE_CALL', label: 'Voice Call Recording' },
-  { purpose: 'ADMINISTRATIVE_UPDATES', channel: 'EMAIL', label: 'Administrative Updates (Email)' },
+const LANGUAGES = [
+  { value: 'en', label: 'English' },
+  { value: 'hi', label: 'हिन्दी' },
+  { value: 'hi-en', label: 'Hinglish' },
 ];
 
-const LANGUAGES = ['en', 'es', 'fr', 'de', 'hi', 'pt'];
-const COMMON_TIMEZONES = [
-  'UTC',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Europe/London',
-  'Europe/Berlin',
+const TIMEZONES = [
   'Asia/Kolkata',
+  'Asia/Dubai',
   'Asia/Singapore',
+  'Europe/London',
+  'America/New_York',
+  'America/Los_Angeles',
   'Australia/Sydney',
+  'UTC',
 ];
+
+const PERMISSIONS: Array<{ purpose: ConsentPurpose; title: string; detail: string }> = [
+  {
+    purpose: 'APPOINTMENT_REMINDERS',
+    title: 'Appointment reminders',
+    detail: 'A call the day before a confirmed visit, with how to prepare.',
+  },
+  {
+    purpose: 'FOLLOW_UP_CALLS',
+    title: 'Check-in calls',
+    detail: 'When my doctor wants to know how I am doing after a visit.',
+  },
+  {
+    purpose: 'PREPARATION_INSTRUCTIONS',
+    title: 'How to prepare',
+    detail: 'Instructions before a test or procedure.',
+  },
+  {
+    purpose: 'ADMINISTRATIVE_UPDATES',
+    title: 'Messages from my clinic',
+    detail: 'Anything else my doctor asks CareLoop to tell me, read out exactly as written.',
+  },
+  {
+    purpose: 'VOICE_RECORDING',
+    title: 'Keep a written record of my calls',
+    detail: 'Lets my clinic read what was said, word for word. Without this only a short summary is kept.',
+  },
+];
+
+const VOICE_CHANNELS = ['VOICE_CALL', 'BROWSER_VOICE'];
+
+function Switch({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+        checked ? 'border-leaf bg-leaf' : 'border-rule-2 bg-well'
+      }`}
+    >
+      <span
+        className={`absolute top-[3px] h-4 w-4 rounded-full bg-sheet shadow-[0_0_0_1px_var(--color-rule-2)] transition-[left] ${
+          checked ? 'left-[23px]' : 'left-[3px]'
+        }`}
+      />
+    </button>
+  );
+}
 
 export function PatientProfile() {
+  const [profile, setProfile] = useState<PatientProfileRecord | null>(null);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [preferredLanguage, setPreferredLanguage] = useState('en');
-  const [timezone, setTimezone] = useState('UTC');
-  const [voiceCalls, setVoiceCalls] = useState(true);
-  const [sms, setSms] = useState(false);
-  const [emailPref, setEmailPref] = useState(true);
-
+  const [language, setLanguage] = useState('en');
+  const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [caregivers, setCaregivers] = useState<CaregiverRecord[]>([]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busyPurpose, setBusyPurpose] = useState<ConsentPurpose | null>(null);
+
+  const [adding, setAdding] = useState(false);
+  const [cgName, setCgName] = useState('');
+  const [cgRelation, setCgRelation] = useState('');
+  const [cgPhone, setCgPhone] = useState('');
+  const [cgUpdates, setCgUpdates] = useState(true);
+  const [cgAppointments, setCgAppointments] = useState(false);
+  const [cgBusy, setCgBusy] = useState(false);
+  const [cgError, setCgError] = useState<string | null>(null);
+  const [toRevoke, setToRevoke] = useState<CaregiverRecord | null>(null);
+
+  const load = useCallback(async () => {
     try {
-      const [overview, consentList] = await Promise.all([
+      const [overview, consentList, caregiverList] = await Promise.all([
         fetchPatientOverview(),
         fetchPatientConsents(),
+        fetchMyCaregivers(),
       ]);
       const p = overview.patient;
+      setProfile(p);
       setName(p.userId.name);
-      setEmail(p.userId.email);
       setPhone(p.userId.phone ?? '');
-      setPreferredLanguage(p.preferredLanguage);
+      setLanguage(p.preferredLanguage);
       setTimezone(p.timezone);
-      setVoiceCalls(p.communicationPreferences.voiceCalls);
-      setSms(p.communicationPreferences.sms);
-      setEmailPref(p.communicationPreferences.email);
       setConsents(consentList);
+      setCaregivers(caregiverList);
+      setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load profile settings.'));
-    } finally {
-      setLoading(false);
+      setError(getApiErrorMessage(err, 'We could not load your details.'));
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void load();
+  }, [load]);
 
-  const handleSaveProfile = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveProfile = async (event: FormEvent) => {
+    event.preventDefault();
     setSaving(true);
+    setSaved(false);
     setError(null);
-    setMessage(null);
     try {
       await updatePatientProfile({
         name,
         phone: phone.trim() ? phone.trim() : null,
-        preferredLanguage,
+        preferredLanguage: language,
         timezone,
-        communicationPreferences: {
-          voiceCalls,
-          sms,
-          email: emailPref,
-        },
       });
-      setMessage('Profile and preferences saved.');
+      setSaved(true);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to save profile changes.'));
+      setError(getApiErrorMessage(err, 'Your details were not saved.'));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleConsentChange = async (
-    purpose: ConsentPurpose,
-    channel: CommunicationChannel,
-    status: ConsentStatus
-  ) => {
+  const isGranted = (purpose: ConsentPurpose) =>
+    consents.some(
+      (c) =>
+        c.consentPurpose === purpose &&
+        c.status === 'GRANTED' &&
+        (purpose === 'VOICE_RECORDING' || VOICE_CHANNELS.includes(c.communicationChannel))
+    );
+
+  const setPermission = async (purpose: ConsentPurpose, allow: boolean) => {
+    setBusyPurpose(purpose);
     setError(null);
     try {
-      await savePatientConsent({
-        consentPurpose: purpose,
-        communicationChannel: channel,
-        status,
-      });
+      if (allow) {
+        await savePatientConsent({ consentPurpose: purpose, communicationChannel: 'BROWSER_VOICE', status: 'GRANTED' });
+      } else {
+        // Withdraw every earlier yes for this purpose, whichever way it was given.
+        const granted = consents.filter((c) => c.consentPurpose === purpose && c.status === 'GRANTED');
+        for (const consent of granted) {
+          await savePatientConsent({
+            consentPurpose: purpose,
+            communicationChannel: consent.communicationChannel,
+            status: 'REVOKED',
+          });
+        }
+      }
       setConsents(await fetchPatientConsents());
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update consent preference.'));
+      setError(getApiErrorMessage(err, 'That choice was not saved.'));
+    } finally {
+      setBusyPurpose(null);
     }
   };
 
-  const getConsentRecord = (purpose: ConsentPurpose, channel: CommunicationChannel) =>
-    consents.find((c) => c.consentPurpose === purpose && c.communicationChannel === channel);
+  const addCaregiver = async (event: FormEvent) => {
+    event.preventDefault();
+    setCgBusy(true);
+    setCgError(null);
+    try {
+      await authorizeCaregiver({
+        name: cgName.trim(),
+        relationship: cgRelation.trim(),
+        phone: cgPhone.trim(),
+        canReceiveUpdates: cgUpdates,
+        canManageAppointments: cgAppointments,
+      });
+      setCaregivers(await fetchMyCaregivers());
+      setAdding(false);
+      setCgName('');
+      setCgRelation('');
+      setCgPhone('');
+      setCgUpdates(true);
+      setCgAppointments(false);
+    } catch (err) {
+      setCgError(getApiErrorMessage(err, 'The caregiver was not added.'));
+    } finally {
+      setCgBusy(false);
+    }
+  };
 
-  if (loading) {
-    return <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white" />;
+  const confirmRevoke = async () => {
+    if (!toRevoke) return;
+    setCgBusy(true);
+    try {
+      await revokeCaregiver(toRevoke._id);
+      setCaregivers(await fetchMyCaregivers());
+      setToRevoke(null);
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'The caregiver was not removed.'));
+    } finally {
+      setCgBusy(false);
+    }
+  };
+
+  if (!profile) {
+    return error ? <ErrorBanner message={error} onRetry={() => void load()} /> : <Spinner label="Opening your details" />;
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Profile & Communication Consents
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Keep your contact details, language, timezone, and consent records up to date.
-        </p>
-      </div>
+  const activeCaregivers = caregivers.filter((c) => c.status === 'AUTHORIZED');
+  const timezones = TIMEZONES.includes(timezone) ? TIMEZONES : [timezone, ...TIMEZONES];
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
-      {message && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {message}
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Yours to decide"
+        title="My details"
+        lede="How CareLoop should speak to you, what your clinic may call you about, and who else it may keep informed."
+      />
+      {error && (
+        <div className="mb-6">
+          <ErrorBanner message={error} />
         </div>
       )}
 
-      <form
-        onSubmit={handleSaveProfile}
-        className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"
-      >
-        <h2 className="text-base font-semibold text-slate-900">Personal Details & Preferences</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="p-name" className="block text-sm font-medium text-slate-700">
-              Full Name
-            </label>
-            <input
-              id="p-name"
-              required
-              minLength={2}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="p-email" className="block text-sm font-medium text-slate-700">
-              Email (read-only)
-            </label>
-            <input
-              id="p-email"
-              readOnly
-              value={email}
-              className="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500"
-            />
-          </div>
-          <div>
-            <label htmlFor="p-phone" className="block text-sm font-medium text-slate-700">
-              Phone Number
-            </label>
-            <input
-              id="p-phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+1 555 123 4567"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="p-lang" className="block text-sm font-medium text-slate-700">
-              Preferred Language
-            </label>
-            <select
-              id="p-lang"
-              value={preferredLanguage}
-              onChange={(e) => setPreferredLanguage(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l}>
-                  {l.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="p-tz" className="block text-sm font-medium text-slate-700">
-              Timezone
-            </label>
-            <select
-              id="p-tz"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              {!COMMON_TIMEZONES.includes(timezone) && <option value={timezone}>{timezone}</option>}
-              {COMMON_TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-2 border-t border-slate-100 pt-4">
-          <p className="text-sm font-medium text-slate-700">Channel Preferences</p>
-          <div className="flex flex-wrap gap-6 text-sm text-slate-700">
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={voiceCalls}
-                onChange={(e) => setVoiceCalls(e.target.checked)}
-                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
-              />
-              Voice Calls
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={emailPref}
-                onChange={(e) => setEmailPref(e.target.checked)}
-                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
-              />
-              Email
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={sms}
-                onChange={(e) => setSms(e.target.checked)}
-                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
-              />
-              SMS
-            </label>
-          </div>
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </form>
-
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 className="text-base font-semibold text-slate-900">Consent Records</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Every change records granted or revoked timestamps in MongoDB.
-          </p>
-        </div>
-        <ul className="divide-y divide-slate-200">
-          {CONSENT_ITEMS.map((item) => {
-            const record = getConsentRecord(item.purpose, item.channel);
-            const status = record?.status ?? 'PENDING';
-            return (
-              <li
-                key={`${item.purpose}-${item.channel}`}
-                className="flex flex-col justify-between gap-3 px-6 py-4 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <p className="text-sm font-medium text-slate-900">{item.label}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <StatusPill
-                      label={status}
-                      tone={status === 'GRANTED' ? 'ok' : status === 'REVOKED' ? 'error' : 'neutral'}
+      <div className="grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+        <Sheet title="About me">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <Field label="Full name">
+              <Input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Phone">
+              <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" />
+            </Field>
+            <Field label="Email" hint="Used to sign in. Ask your clinic if this needs to change.">
+              <Input value={profile.userId.email} disabled />
+            </Field>
+            <fieldset>
+              <legend className="label mb-1.5">CareLoop should speak to me in</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {LANGUAGES.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`cursor-pointer rounded-[3px] border px-3 py-2 text-center transition-colors ${
+                      language === option.value
+                        ? 'border-leaf bg-leaf-wash font-semibold text-leaf-deep'
+                        : 'border-rule-2 bg-sheet text-ink-2 hover:border-ink-3'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="language"
+                      className="sr-only"
+                      checked={language === option.value}
+                      onChange={() => setLanguage(option.value)}
                     />
-                    {record?.grantedAt && (
-                      <span>Granted {new Date(record.grantedAt).toLocaleDateString()}</span>
-                    )}
-                    {record?.revokedAt && (
-                      <span>Revoked {new Date(record.revokedAt).toLocaleDateString()}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={status === 'GRANTED'}
-                    onClick={() => handleConsentChange(item.purpose, item.channel, 'GRANTED')}
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                  >
-                    Grant
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1.5 text-sm text-ink-3">
+                It will still follow you if you switch language in the middle of a call.
+              </p>
+            </fieldset>
+            <Field
+              label="Where I am"
+              hint={
+                !sameClock(timezone, getBrowserTimeZone()) ? (
+                  <button type="button" className="link" onClick={() => setTimezone(getBrowserTimeZone())}>
+                    Use this device’s setting ({getBrowserTimeZone()})
                   </button>
-                  <button
-                    type="button"
-                    disabled={status === 'REVOKED'}
-                    onClick={() => handleConsentChange(item.purpose, item.channel, 'REVOKED')}
-                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    Revoke
-                  </button>
+                ) : (
+                  'So “tomorrow morning” means your tomorrow morning.'
+                )
+              }
+            >
+              <Select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                {timezones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz.replace(/_/g, ' ').replace('/', ' — ')}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="flex items-center gap-3 pt-1">
+              <Button type="submit" variant="primary" loading={saving}>
+                Save my details
+              </Button>
+              {saved && <span className="text-sm text-leaf">Saved.</span>}
+            </div>
+          </form>
+        </Sheet>
+
+        <div className="space-y-8">
+          <Sheet
+            title="What my clinic may call me about"
+            note="CareLoop will not place a call you have not agreed to. You can change your mind at any time."
+            flush
+          >
+            <ul className="divide-y divide-rule">
+              {PERMISSIONS.map((item) => {
+                const on = isGranted(item.purpose);
+                return (
+                  <li key={item.purpose} className="flex items-start justify-between gap-5 px-5 py-3.5">
+                    <div>
+                      <p className="font-semibold text-ink">{item.title}</p>
+                      <p className="text-[0.95rem] text-ink-2">{item.detail}</p>
+                    </div>
+                    <Switch
+                      checked={on}
+                      label={item.title}
+                      disabled={busyPurpose === item.purpose}
+                      onChange={(next) => void setPermission(item.purpose, next)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </Sheet>
+
+          <Sheet
+            title="Caregivers"
+            note="Family or friends your clinic may keep informed. Only you can add or remove them."
+            action={
+              !adding && (
+                <Button small icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>
+                  Add someone
+                </Button>
+              )
+            }
+            flush
+          >
+            {activeCaregivers.length === 0 && !adding && (
+              <p className="px-5 py-5 text-ink-3">Nobody yet. Your clinic will speak only to you.</p>
+            )}
+            {activeCaregivers.length > 0 && (
+              <ul className="divide-y divide-rule">
+                {activeCaregivers.map((c) => (
+                  <li key={c._id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5">
+                    <div>
+                      <p className="font-semibold text-ink">
+                        {c.name} <span className="font-normal text-ink-3">· {c.relationship}</span>
+                      </p>
+                      <p className="num text-sm text-ink-2">{c.phone}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {c.canReceiveUpdates && <Stamp tone="good">May hear updates</Stamp>}
+                        {c.canManageAppointments && <Stamp tone="good">May arrange visits</Stamp>}
+                        <span className="text-xs text-ink-3">since {formatDay(c.authorizedAt)}</span>
+                      </div>
+                    </div>
+                    <Button small variant="quiet" onClick={() => setToRevoke(c)}>
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {adding && (
+              <form onSubmit={addCaregiver} className="space-y-4 border-t border-rule px-5 py-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Their name">
+                    <Input required minLength={2} value={cgName} onChange={(e) => setCgName(e.target.value)} />
+                  </Field>
+                  <Field label="How they are related to you">
+                    <Input
+                      required
+                      minLength={2}
+                      value={cgRelation}
+                      onChange={(e) => setCgRelation(e.target.value)}
+                      placeholder="Son, wife, neighbour…"
+                    />
+                  </Field>
                 </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                <Field label="Their phone">
+                  <Input type="tel" required value={cgPhone} onChange={(e) => setCgPhone(e.target.value)} placeholder="+91 …" />
+                </Field>
+                <div className="space-y-2 text-[0.95rem] text-ink-2">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" checked={cgUpdates} onChange={(e) => setCgUpdates(e.target.checked)} className="mt-1 h-4 w-4 accent-leaf" />
+                    My clinic may tell them about my appointments and instructions
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" checked={cgAppointments} onChange={(e) => setCgAppointments(e.target.checked)} className="mt-1 h-4 w-4 accent-leaf" />
+                    They may arrange or change appointments for me
+                  </label>
+                </div>
+                {cgError && <Notice tone="alert">{cgError}</Notice>}
+                <div className="flex justify-end gap-2">
+                  <Button variant="quiet" onClick={() => setAdding(false)} disabled={cgBusy}>
+                    Not now
+                  </Button>
+                  <Button type="submit" variant="primary" loading={cgBusy}>
+                    Authorise this person
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Sheet>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={toRevoke !== null}
+        title="Remove this caregiver?"
+        message={`${toRevoke?.name ?? 'They'} will no longer be someone your clinic may keep informed. You can add them again later.`}
+        confirmLabel="Remove"
+        loading={cgBusy}
+        onConfirm={() => void confirmRevoke()}
+        onClose={() => setToRevoke(null)}
+      />
     </div>
   );
 }

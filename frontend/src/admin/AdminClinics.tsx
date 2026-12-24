@@ -5,6 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
 import { getVerificationTone, StatusPill } from '../components/StatusPill';
+import { Button, Field, Input, PageHeader, Select, Sheet, Spinner } from '../components/ui';
 import {
   createAdminClinic,
   fetchAdminClinics,
@@ -12,8 +13,31 @@ import {
 } from '../services/admin.service';
 import { getApiErrorMessage } from '../services/api';
 import type { ClinicRecord, ClinicVerificationStatus, PaginationMeta } from '../services/types';
+import { formatDay } from '../utils/format';
 
 const STATUSES: ClinicVerificationStatus[] = ['PENDING', 'VERIFIED', 'REJECTED', 'SUSPENDED'];
+
+const STATUS_LABEL: Record<ClinicVerificationStatus, string> = {
+  PENDING: 'Pending',
+  VERIFIED: 'Verified',
+  REJECTED: 'Rejected',
+  SUSPENDED: 'Suspended',
+};
+
+// The usual next step for a clinic in each state. Any other change is made from the edit form.
+// The step a clinic is waiting on is outlined; the ones that take something away stay quiet.
+const NEXT_STEPS: Record<
+  ClinicVerificationStatus,
+  Array<{ to: ClinicVerificationStatus; label: string; quiet?: boolean }>
+> = {
+  PENDING: [
+    { to: 'VERIFIED', label: 'Verify' },
+    { to: 'REJECTED', label: 'Reject', quiet: true },
+  ],
+  VERIFIED: [{ to: 'SUSPENDED', label: 'Suspend', quiet: true }],
+  REJECTED: [{ to: 'PENDING', label: 'Review again' }],
+  SUSPENDED: [{ to: 'VERIFIED', label: 'Reinstate' }],
+};
 
 export function AdminClinics() {
   const [search, setSearch] = useState('');
@@ -43,6 +67,10 @@ export function AdminClinics() {
   const [verificationStatus, setVerificationStatus] =
     useState<ClinicVerificationStatus>('PENDING');
   const [saving, setSaving] = useState(false);
+  // A failed save is reported inside the form, where the person is looking.
+  const [formError, setFormError] = useState<string | null>(null);
+  // The row whose status is being changed, so its buttons can show they are busy.
+  const [changingId, setChangingId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -57,7 +85,7 @@ export function AdminClinics() {
       setItems(res.items);
       setPagination(res.pagination);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load clinics.'));
+      setError(getApiErrorMessage(err, 'We could not open the list of clinics.'));
     } finally {
       setLoading(false);
     }
@@ -79,6 +107,7 @@ export function AdminClinics() {
     setEmail('');
     setWebsite('');
     setVerificationStatus('PENDING');
+    setFormError(null);
     setModalOpen(true);
   };
 
@@ -94,13 +123,14 @@ export function AdminClinics() {
     setEmail(clinic.contactDetails.email);
     setWebsite(clinic.contactDetails.website ?? '');
     setVerificationStatus(clinic.verificationStatus);
+    setFormError(null);
     setModalOpen(true);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       const payload = {
         name,
@@ -116,7 +146,7 @@ export function AdminClinics() {
       setModalOpen(false);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to save clinic.'));
+      setFormError(getApiErrorMessage(err, 'We could not save this clinic.'));
     } finally {
       setSaving(false);
     }
@@ -124,127 +154,162 @@ export function AdminClinics() {
 
   const quickUpdateStatus = async (clinic: ClinicRecord, nextStatus: ClinicVerificationStatus) => {
     setError(null);
+    setChangingId(clinic._id);
     try {
       await updateAdminClinic(clinic._id, { verificationStatus: nextStatus });
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update verification status.'));
+      setError(getApiErrorMessage(err, 'We could not change the verification of this clinic.'));
+    } finally {
+      setChangingId(null);
     }
   };
 
+  const filtering = Boolean(search.trim() || statusFilter);
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setPage(1);
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Clinics</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Create clinics and control verification status. Only <strong>VERIFIED</strong> clinics
-            accept patient appointment requests.
-          </p>
+    <div>
+      <PageHeader
+        eyebrow="On the register"
+        title="Clinics"
+        lede="Every clinic on CareLoop. Patients can book with a clinic only once it has been verified."
+        actions={
+          <Button variant="primary" icon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+            Add a clinic
+          </Button>
+        }
+      />
+
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:items-end">
+          <Field label="Find a clinic" className="sm:w-64">
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Clinic name"
+              className="[&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:grayscale"
+            />
+          </Field>
+          <Field label="Verification" className="sm:w-48">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Any status</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          <Plus className="h-4 w-4" />
-          Add Clinic
-        </button>
+        {!loading && items.length > 0 && (
+          <p className="pb-1 text-sm text-ink-3">
+            <span className="num text-ink">{pagination.total}</span>{' '}
+            {pagination.total === 1 ? 'clinic' : 'clinics'}
+            {filtering ? ' found' : ''}
+          </p>
+        )}
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Search clinic name..."
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:w-64"
-        />
-        <select
-          aria-label="Filter by verification status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
+      {error && (
+        <div className="mb-4">
+          <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
-
-      {loading ? (
-        <div className="h-56 animate-pulse rounded-xl border border-slate-200 bg-white" />
+      {loading && items.length === 0 ? (
+        <Spinner label="Opening the clinic register" />
       ) : items.length === 0 ? (
-        <EmptyState
-          title="No clinics found"
-          description="Create your first clinic to begin onboarding doctors, services, and staff."
-        />
+        filtering ? (
+          <EmptyState
+            title="No clinic matches that"
+            description="Check the spelling of the name, or look across every verification status."
+            action={<Button onClick={clearFilters}>Show all clinics</Button>}
+          />
+        ) : (
+          <EmptyState
+            title="No clinics yet"
+            description="Add the first clinic here. Its doctors, services and front-desk staff can be set up once it is on the register."
+            action={<Button onClick={openCreate}>Add a clinic</Button>}
+          />
+        )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+        <Sheet flush className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <div className="overflow-x-auto" aria-busy={loading}>
+            <table className="ledger">
+              <thead>
                 <tr>
-                  <th className="px-5 py-3">Clinic</th>
-                  <th className="px-5 py-3">Location</th>
-                  <th className="px-5 py-3">Contact</th>
-                  <th className="px-5 py-3">Verification</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th>Clinic</th>
+                  <th>Address</th>
+                  <th>Front desk</th>
+                  <th>Added</th>
+                  <th>Verification</th>
+                  <th aria-label="Actions" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {items.map((clinic) => (
                   <tr key={clinic._id}>
-                    <td className="px-5 py-3 font-medium text-slate-900">{clinic.name}</td>
-                    <td className="px-5 py-3 text-xs text-slate-600">
-                      {clinic.address.city}, {clinic.address.state}, {clinic.address.country}
+                    <td className="min-w-[13rem] font-semibold text-ink">{clinic.name}</td>
+                    <td className="min-w-[14rem] text-ink-2">
+                      <p>{clinic.address.street}</p>
+                      <p className="mt-0.5 text-sm text-ink-3">
+                        {clinic.address.city}, {clinic.address.state}{' '}
+                        <span className="num">{clinic.address.postalCode}</span>, {clinic.address.country}
+                      </p>
                     </td>
-                    <td className="px-5 py-3 text-xs text-slate-600">
-                      <div>{clinic.contactDetails.email}</div>
-                      <div className="text-slate-400">{clinic.contactDetails.phone}</div>
+                    <td>
+                      <p className="num whitespace-nowrap text-sm text-ink-2">
+                        {clinic.contactDetails.phone}
+                      </p>
+                      <p className="mt-0.5 text-sm text-ink-3">{clinic.contactDetails.email}</p>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="num whitespace-nowrap text-sm text-ink-2">
+                      {clinic.createdAt ? formatDay(clinic.createdAt) : <span className="text-ink-3">—</span>}
+                    </td>
+                    <td>
                       <StatusPill
-                        label={clinic.verificationStatus}
+                        label={STATUS_LABEL[clinic.verificationStatus] ?? clinic.verificationStatus}
                         tone={getVerificationTone(clinic.verificationStatus)}
                       />
                     </td>
-                    <td className="space-x-2 px-5 py-3 text-right">
-                      <select
-                        aria-label={`Verification status for ${clinic.name}`}
-                        value={clinic.verificationStatus}
-                        onChange={(e) =>
-                          void quickUpdateStatus(
-                            clinic,
-                            e.target.value as ClinicVerificationStatus
-                          )
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
-                      >
-                        {STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
+                    <td>
+                      <div className="flex justify-end gap-1.5">
+                        {(NEXT_STEPS[clinic.verificationStatus] ?? []).map((step) => (
+                          <Button
+                            key={step.to}
+                            small
+                            variant={step.quiet ? 'quiet' : 'line'}
+                            disabled={changingId === clinic._id}
+                            aria-label={`${step.label}: ${clinic.name}`}
+                            onClick={() => void quickUpdateStatus(clinic, step.to)}
+                          >
+                            {step.label}
+                          </Button>
                         ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => openEdit(clinic)}
-                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Edit
-                      </button>
+                        <Button
+                          small
+                          variant="quiet"
+                          aria-label={`Edit ${clinic.name}`}
+                          onClick={() => openEdit(clinic)}
+                        >
+                          Edit
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -252,161 +317,65 @@ export function AdminClinics() {
             </table>
           </div>
           <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
+        </Sheet>
       )}
 
       <Modal
         open={modalOpen}
-        title={editing ? 'Edit Clinic' : 'Create Clinic'}
+        title={editing ? 'Edit clinic details' : 'Add a clinic'}
         onClose={() => setModalOpen(false)}
         maxWidthClass="max-w-xl"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {formError && <ErrorBanner message={formError} />}
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="c-name" className="block text-sm font-medium text-slate-700">
-                Clinic Name
-              </label>
-              <input
-                id="c-name"
-                required
-                minLength={2}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-email" className="block text-sm font-medium text-slate-700">
-                Contact Email
-              </label>
-              <input
-                id="c-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-phone" className="block text-sm font-medium text-slate-700">
-                Contact Phone
-              </label>
-              <input
-                id="c-phone"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="c-street" className="block text-sm font-medium text-slate-700">
-                Street Address
-              </label>
-              <input
-                id="c-street"
-                required
-                value={street}
-                onChange={(e) => setStreet(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-city" className="block text-sm font-medium text-slate-700">
-                City
-              </label>
-              <input
-                id="c-city"
-                required
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-state" className="block text-sm font-medium text-slate-700">
-                State / Province
-              </label>
-              <input
-                id="c-state"
-                required
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-postal" className="block text-sm font-medium text-slate-700">
-                Postal Code
-              </label>
-              <input
-                id="c-postal"
-                required
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-country" className="block text-sm font-medium text-slate-700">
-                Country
-              </label>
-              <input
-                id="c-country"
-                required
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-web" className="block text-sm font-medium text-slate-700">
-                Website (optional)
-              </label>
-              <input
-                id="c-web"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-ver" className="block text-sm font-medium text-slate-700">
-                Verification Status
-              </label>
-              <select
-                id="c-ver"
+            <Field label="Clinic name" className="sm:col-span-2">
+              <Input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Front desk phone">
+              <Input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+            <Field label="Email">
+              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Street address" className="sm:col-span-2">
+              <Input required value={street} onChange={(e) => setStreet(e.target.value)} />
+            </Field>
+            <Field label="City">
+              <Input required value={city} onChange={(e) => setCity(e.target.value)} />
+            </Field>
+            <Field label="State">
+              <Input required value={state} onChange={(e) => setState(e.target.value)} />
+            </Field>
+            <Field label="PIN code">
+              <Input required value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
+            </Field>
+            <Field label="Country">
+              <Input required value={country} onChange={(e) => setCountry(e.target.value)} />
+            </Field>
+            <Field label="Website" hint="Leave blank if the clinic has none.">
+              <Input value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </Field>
+            <Field label="Verification" hint="Only verified clinics can take bookings.">
+              <Select
                 value={verificationStatus}
-                onChange={(e) =>
-                  setVerificationStatus(e.target.value as ClinicVerificationStatus)
-                }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                onChange={(e) => setVerificationStatus(e.target.value as ClinicVerificationStatus)}
               >
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {STATUS_LABEL[s]}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
+          <div className="flex justify-end gap-2 border-t border-rule pt-4">
+            <Button variant="quiet" onClick={() => setModalOpen(false)} disabled={saving}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Clinic'}
-            </button>
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editing ? 'Save changes' : 'Add clinic'}
+            </Button>
           </div>
         </form>
       </Modal>

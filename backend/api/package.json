@@ -2,13 +2,17 @@
   "name": "careloop-api",
   "version": "0.1.0",
   "private": true,
-  "description": "CareLoop backend API server (Phase 1 foundation)",
+  "description": "CareLoop backend API server",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "create-admin": "tsx src/scripts/createAdmin.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "seed": "tsx src/scripts/seedDemo.ts",
+    "check:brain": "tsx src/scripts/checkBrain.ts",
+    "check:phone": "tsx src/scripts/checkPhone.ts"
   },
   "engines": {
     "node": ">=20.0.0"

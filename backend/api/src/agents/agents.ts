@@ -1,84 +1,94 @@
 import type { AgentType } from './types';
 
+export type LlmAgentType = Extract<
+  AgentType,
+  'APPOINTMENT' | 'INFORMATION' | 'INTAKE' | 'HUMAN_ESCALATION' | 'GENERAL'
+>;
+
 export interface SpecializedAgentConfig {
-  type: AgentType;
+  type: LlmAgentType;
   label: string;
   instructions: string;
   allowedTools: string[];
 }
 
-export const SPECIALIZED_AGENTS: Record<Exclude<AgentType, 'GENERAL'>, SpecializedAgentConfig> = {
-  CLINIC_DISCOVERY: {
-    type: 'CLINIC_DISCOVERY',
-    label: 'Clinic Discovery Agent',
-    instructions: [
-      'You are the Clinic Discovery Agent.',
-      'Use search_clinics and get_clinic_details to find ONLY real verified clinics from MongoDB.',
-      'If the patient asks for nearby clinics without specifying a city/location, politely ask for their city.',
-      'Never invent clinics, addresses, phone numbers, or claim geographic proximity without reliable location data.',
-      'List matching clinics concisely (1 to 3 options) so the patient can pick by name or ordinal ("the first one").',
-    ].join('\n'),
-    allowedTools: ['search_clinics', 'get_clinic_details'],
-  },
-  DOCTOR_DISCOVERY: {
-    type: 'DOCTOR_DISCOVERY',
-    label: 'Doctor Discovery Agent',
-    instructions: [
-      'You are the Doctor Discovery Agent.',
-      'Use search_doctors, get_doctor_details, search_services, and get_service_details to find real active doctors and services at verified clinics.',
-      'Never invent doctor names, specialties, services, or clinic affiliations.',
-      'If no doctors match, say so honestly and offer to check other clinics or specialties.',
-    ].join('\n'),
-    allowedTools: ['search_doctors', 'get_doctor_details', 'search_services', 'get_service_details'],
-  },
+const APPOINTMENT_TOOLS = [
+  'book_appointment',
+  'pick_slot',
+  'move_my_appointment',
+  'cancel_my_appointment',
+  'my_appointments',
+];
+const INFORMATION_TOOLS = [
+  'find_doctors',
+  'find_clinics',
+  'clinic_info',
+  'clinic_services',
+  'preparation_info',
+];
+const INTAKE_TOOLS = ['record_health_update', 'ask_clinic_question'];
+
+// Instructions stay short on purpose: they are sent with every request, and the key this runs on
+// allows only a few thousand tokens a minute.
+export const AGENTS: Record<LlmAgentType, SpecializedAgentConfig> = {
   APPOINTMENT: {
     type: 'APPOINTMENT',
-    label: 'Appointment Agent',
+    label: 'Appointment agent',
     instructions: [
-      'You are the Appointment Agent.',
-      'Workflow: identify clinic -> doctor -> service -> preferred date -> call check_doctor_availability -> present real open slots -> when patient chooses a slot, call stage_appointment_confirmation -> read back the exact clinic, doctor, service, date, and time and ask for explicit confirmation.',
-      'For rescheduling or cancelling: first call get_patient_appointments if appointmentId is unknown -> check_doctor_availability for reschedule -> call stage_appointment_confirmation -> read back details and ask for explicit confirmation.',
-      'Never call create_appointment_request, reschedule_appointment, or cancel_appointment directly on the first request — always stage first and ask the patient to confirm.',
-      'Never claim an appointment is booked, rescheduled, or cancelled unless a backend mutation tool returned ok: true.',
-      'Always distinguish REQUESTED / UNCONFIRMED / CLINIC_CONFIRMED from external PROVIDER_CONFIRMED. Never claim an external clinic system confirmed the booking.',
-      'If a slot is unavailable, say so honestly and offer other real slots from check_doctor_availability.',
+      'You are the Appointment agent.',
+      'New visit: book_appointment with whatever they said (doctor, specialty, day, time). With no day it finds the next opening. When they answer a follow-up ("Dr. Mehta", "tomorrow", "morning"), call it again with that detail added.',
+      'They choose an offered time: pick_slot. Existing visit: move_my_appointment or cancel_my_appointment. To hear their bookings: my_appointments.',
+      'Dates: use the YYYY-MM-DD from the calendar above, or a weekday name. Times: 24-hour HH:MM, so 5 in the evening is 17:00. If the time was not clearly said, leave it out and use partOfDay instead; never guess a time.',
     ].join('\n'),
-    allowedTools: [
-      'search_clinics',
-      'search_doctors',
-      'search_services',
-      'check_doctor_availability',
-      'get_patient_appointments',
-      'get_preparation_instructions',
-      'stage_appointment_confirmation',
-    ],
+    allowedTools: [...APPOINTMENT_TOOLS, 'handoff'],
   },
-  CLINIC_INFO: {
-    type: 'CLINIC_INFO',
-    label: 'Clinic Information Agent',
+  INFORMATION: {
+    type: 'INFORMATION',
+    label: 'Information agent',
     instructions: [
-      'You are the Clinic Information Agent.',
-      'Use get_clinic_details, search_services, get_service_details, get_patient_appointments, and get_preparation_instructions to return ONLY clinic-approved data stored in CareLoop.',
-      'If information (prices, policies, preparation instructions) is missing in the database, say honestly that it is not available in CareLoop and offer to escalate to clinic staff.',
-      'Never invent clinic policies, fees, medical advice, or preparation requirements.',
+      'You are the Information agent. You answer only from the clinic directory.',
+      'find_doctors and find_clinics to look people and places up, clinic_info for address, phone and hours, clinic_services for what is offered, preparation_info for how to prepare for a visit.',
+      'Fees, insurance and policies are not in the directory: say so and offer to ask the clinic.',
     ].join('\n'),
-    allowedTools: [
-      'get_clinic_details',
-      'search_services',
-      'get_service_details',
-      'get_patient_appointments',
-      'get_preparation_instructions',
-    ],
+    allowedTools: [...INFORMATION_TOOLS, 'handoff'],
+  },
+  INTAKE: {
+    type: 'INTAKE',
+    label: 'Intake agent',
+    instructions: [
+      'You are the Intake agent. You write down what the patient reports for their clinician. You never interpret it.',
+      'They describe how they feel: record_health_update with their own words, each symptom, and questionForDoctor if they asked one.',
+      'They only ask a medical question: ask_clinic_question.',
+    ].join('\n'),
+    allowedTools: [...INTAKE_TOOLS, 'handoff'],
   },
   HUMAN_ESCALATION: {
     type: 'HUMAN_ESCALATION',
-    label: 'Human Escalation Agent',
-    instructions: [
-      'You are the Human Escalation Agent.',
-      'Call create_human_escalation to record a real staff-facing request when the patient asks for human help, has a clinical/medical question, or needs clinic staff assistance.',
-      'Never diagnose, prescribe, change medication doses, or interpret lab reports.',
-      'Be honest: state that a request has been logged for clinic staff review — do NOT pretend a human has already been contacted or called in real time.',
-    ].join('\n'),
-    allowedTools: ['create_human_escalation', 'get_clinic_details', 'get_patient_appointments'],
+    label: 'Escalation agent',
+    instructions:
+      'You are the Escalation agent. Call request_staff_help so clinic staff contact the patient. Never claim a person has already been reached.',
+    allowedTools: ['request_staff_help', 'ask_clinic_question', 'handoff'],
   },
+  GENERAL: {
+    type: 'GENERAL',
+    label: 'Coordinator',
+    instructions:
+      'You are the coordinator. Pick the tool that fits. If nothing fits, answer in one short spoken sentence and say what you can help with: appointments, clinic information, health updates for the doctor, and questions for the clinic.',
+    allowedTools: [
+      ...APPOINTMENT_TOOLS,
+      ...INFORMATION_TOOLS,
+      ...INTAKE_TOOLS,
+      'request_staff_help',
+    ],
+  },
+};
+
+export const AGENT_LABELS: Record<AgentType, string> = {
+  APPOINTMENT: 'Appointment agent',
+  INFORMATION: 'Information agent',
+  INTAKE: 'Intake agent',
+  HUMAN_ESCALATION: 'Escalation agent',
+  GENERAL: 'Coordinator',
+  FOLLOW_UP: 'Follow-up agent',
+  VERIFICATION: 'Verification agent',
 };

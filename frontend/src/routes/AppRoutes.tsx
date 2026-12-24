@@ -7,9 +7,11 @@ import { AdminUsers } from '../admin/AdminUsers';
 import { ClinicAppointments } from '../clinic/ClinicAppointments';
 import { ClinicAvailability } from '../clinic/ClinicAvailability';
 import { ClinicDoctors } from '../clinic/ClinicDoctors';
-import { ClinicEscalations } from '../clinic/ClinicEscalations';
+import { ClinicCalls } from '../clinic/ClinicCalls';
 import { ClinicHome } from '../clinic/ClinicHome';
+import { ClinicPatientChart } from '../clinic/ClinicPatientChart';
 import { ClinicPatients } from '../clinic/ClinicPatients';
+import { ClinicQueue } from '../clinic/ClinicQueue';
 import { ClinicServices } from '../clinic/ClinicServices';
 import { LandingView } from '../components/LandingView';
 import { LoginView } from '../components/LoginView';
@@ -21,6 +23,7 @@ import { PatientLayout } from '../layouts/PatientLayout';
 import { PatientAppointments } from '../patient/PatientAppointments';
 import { PatientBook } from '../patient/PatientBook';
 import { PatientHome } from '../patient/PatientHome';
+import { PatientMessages } from '../patient/PatientMessages';
 import { PatientProfile } from '../patient/PatientProfile';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -38,6 +41,7 @@ export function AppRoutes() {
           <Route index element={<PatientHome />} />
           <Route path="book" element={<PatientBook />} />
           <Route path="appointments" element={<PatientAppointments />} />
+          <Route path="messages" element={<PatientMessages />} />
           <Route path="profile" element={<PatientProfile />} />
         </Route>
       </Route>
@@ -51,7 +55,10 @@ export function AppRoutes() {
           <Route path="services" element={<ClinicServices />} />
           <Route path="availability" element={<ClinicAvailability />} />
           <Route path="patients" element={<ClinicPatients />} />
-          <Route path="escalations" element={<ClinicEscalations />} />
+          <Route path="patients/:patientId" element={<ClinicPatientChart />} />
+          <Route path="queue" element={<ClinicQueue />} />
+          <Route path="calls" element={<ClinicCalls />} />
+          <Route path="escalations" element={<Navigate to="/clinic/queue" replace />} />
         </Route>
       </Route>
 

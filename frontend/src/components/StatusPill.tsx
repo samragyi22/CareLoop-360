@@ -1,27 +1,18 @@
+import { Stamp, type StampTone } from './ui';
+
 export type BadgeTone = 'ok' | 'warn' | 'error' | 'info' | 'neutral';
 
-export function StatusPill({
-  label,
-  tone = 'neutral',
-}: {
-  label: string;
-  tone?: BadgeTone;
-}) {
-  const styles: Record<BadgeTone, string> = {
-    ok: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    warn: 'border-amber-200 bg-amber-50 text-amber-800',
-    error: 'border-red-200 bg-red-50 text-red-700',
-    info: 'border-sky-200 bg-sky-50 text-sky-800',
-    neutral: 'border-slate-200 bg-slate-100 text-slate-700',
-  };
+const TONES: Record<BadgeTone, StampTone> = {
+  ok: 'good',
+  warn: 'wait',
+  error: 'alert',
+  info: 'pen',
+  neutral: 'mute',
+};
 
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${styles[tone]}`}
-    >
-      {label}
-    </span>
-  );
+// Statuses are shown as rubber stamps. Kept under its old name for the pages that already use it.
+export function StatusPill({ label, tone = 'neutral' }: { label: string; tone?: BadgeTone }) {
+  return <Stamp tone={TONES[tone]}>{label.replace(/_/g, ' ')}</Stamp>;
 }
 
 export function getAppointmentStatusTone(status: string): BadgeTone {
@@ -40,6 +31,30 @@ export function getAppointmentStatusTone(status: string): BadgeTone {
       return 'error';
     default:
       return 'neutral';
+  }
+}
+
+// What a patient or receptionist would call each state, rather than the stored code.
+export function getAppointmentStatusLabel(status: string): string {
+  switch (status) {
+    case 'REQUESTED':
+      return 'Requested';
+    case 'PENDING':
+      return 'Under review';
+    case 'CONFIRMED':
+      return 'Confirmed';
+    case 'RESCHEDULED':
+      return 'Moved';
+    case 'CANCELLED':
+      return 'Cancelled';
+    case 'REJECTED':
+      return 'Declined';
+    case 'COMPLETED':
+      return 'Seen';
+    case 'NO_SHOW':
+      return 'No-show';
+    default:
+      return status;
   }
 }
 

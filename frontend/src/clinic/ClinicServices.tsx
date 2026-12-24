@@ -4,7 +4,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
-import { StatusPill } from '../components/StatusPill';
+import { Button, Field, Input, PageHeader, Sheet, Spinner, Stamp, Textarea } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
 import { createService, fetchClinicServices, updateService } from '../services/clinic.service';
 import type { PaginationMeta, ServiceRecord } from '../services/types';
@@ -29,6 +29,8 @@ export function ClinicServices() {
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [prep, setPrep] = useState('');
   const [saving, setSaving] = useState(false);
+  // Shown inside the form, so a failed save is not hidden behind it.
+  const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -38,7 +40,7 @@ export function ClinicServices() {
       setItems(res.items);
       setPagination(res.pagination);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load services.'));
+      setError(getApiErrorMessage(err, 'We could not load the services. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -55,6 +57,7 @@ export function ClinicServices() {
     setSpecialty('');
     setDurationMinutes(30);
     setPrep('');
+    setFormError(null);
     setModalOpen(true);
   };
 
@@ -65,13 +68,14 @@ export function ClinicServices() {
     setSpecialty(svc.specialty);
     setDurationMinutes(svc.durationMinutes);
     setPrep(svc.preparationInstructions ?? '');
+    setFormError(null);
     setModalOpen(true);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       const payload = {
         name,
@@ -88,7 +92,7 @@ export function ClinicServices() {
       setModalOpen(false);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to save service.'));
+      setFormError(getApiErrorMessage(err, 'That did not save. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -100,195 +104,171 @@ export function ClinicServices() {
       await updateService(svc._id, { active: !svc.active });
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update service status.'));
+      setError(getApiErrorMessage(err, `We could not change “${svc.name}”.`));
     }
   };
 
+  const firstLoad = loading && items.length === 0;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Services</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Configure appointment durations and clinic-approved preparation instructions.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-        >
-          <Plus className="h-4 w-4" />
-          Add Service
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        eyebrow="Clinic set-up"
+        title="Services"
+        lede="What patients can book, how long each visit takes, and what they should do beforehand. CareLoop reads the preparation out to the patient."
+        actions={
+          <Button variant="primary" icon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+            Add service
+          </Button>
+        }
+      />
 
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      <div className="space-y-5">
+        {error && <ErrorBanner message={error} onRetry={loadData} />}
 
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No services configured yet"
-          description="Add services with durations so patients can request valid appointment slots."
-          action={
-            <button
-              type="button"
-              onClick={openCreate}
-              className="rounded-lg bg-sky-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              Add first service
-            </button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Service</th>
-                  <th className="px-5 py-3">Specialty</th>
-                  <th className="px-5 py-3">Duration</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((svc) => (
-                  <tr key={svc._id}>
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-slate-900">{svc.name}</p>
-                      {svc.description && (
-                        <p className="max-w-xs truncate text-xs text-slate-500">
-                          {svc.description}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600">{svc.specialty}</td>
-                    <td className="px-5 py-3 text-slate-600">{svc.durationMinutes} min</td>
-                    <td className="px-5 py-3">
-                      <StatusPill
-                        label={svc.active ? 'Active' : 'Inactive'}
-                        tone={svc.active ? 'ok' : 'neutral'}
-                      />
-                    </td>
-                    <td className="space-x-2 px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(svc)}
-                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void toggleActive(svc)}
-                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {svc.active ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
+        {firstLoad ? (
+          <Spinner label="Opening the services list" />
+        ) : items.length === 0 ? (
+          !error && (
+            <EmptyState
+              title="No services yet"
+              description="Add the visits and tests your clinic offers, with how long each one takes, so patients can book the right time."
+              action={
+                <Button variant="primary" onClick={openCreate}>
+                  Add the first service
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <Sheet flush className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <div className="overflow-x-auto">
+              <table className="ledger">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Specialty</th>
+                    <th>Visit length</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
-      )}
+                </thead>
+                <tbody>
+                  {items.map((svc) => {
+                    const preparation = (svc.preparationInstructions ?? '').trim();
+                    return (
+                      <tr key={svc._id}>
+                        <td className="min-w-[17rem]">
+                          <p className={`font-semibold ${svc.active ? 'text-ink' : 'text-ink-3'}`}>{svc.name}</p>
+                          {svc.description && <p className="max-w-xl text-sm text-ink-3">{svc.description}</p>}
+                          {preparation ? (
+                            <p className="mt-2 max-w-xl text-ink-2">
+                              <span className="label mr-2">Before the visit</span>
+                              {preparation}
+                            </p>
+                          ) : (
+                            <p className="mt-2 text-sm text-ink-3">
+                              No preparation needed, so CareLoop has nothing to read out.
+                            </p>
+                          )}
+                        </td>
+                        <td className={`whitespace-nowrap ${svc.active ? 'text-ink-2' : 'text-ink-3'}`}>
+                          {svc.specialty}
+                        </td>
+                        <td className="num whitespace-nowrap">{svc.durationMinutes} min</td>
+                        <td>
+                          {svc.active ? <Stamp tone="good">Offered</Stamp> : <Stamp tone="mute">Not offered</Stamp>}
+                        </td>
+                        <td>
+                          <div className="-my-1 flex justify-end gap-2">
+                            <Button small onClick={() => openEdit(svc)}>
+                              Edit
+                            </Button>
+                            <Button
+                              small
+                              variant="quiet"
+                              className="min-w-[6.75rem] justify-start"
+                              onClick={() => void toggleActive(svc)}
+                            >
+                              {svc.active ? 'Stop offering' : 'Offer again'}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination pagination={pagination} onPageChange={setPage} />
+          </Sheet>
+        )}
+      </div>
 
       <Modal
         open={modalOpen}
-        title={editing ? 'Edit Service' : 'Add Service'}
+        title={editing ? 'Edit service' : 'Add a service'}
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="svc-name" className="block text-sm font-medium text-slate-700">
-              Service Name
-            </label>
-            <input
-              id="svc-name"
+          {formError && <ErrorBanner message={formError} />}
+          <Field label="Name" hint="What patients ask for, for example General consultation.">
+            <Input
               required
               minLength={2}
+              autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="svc-spec" className="block text-sm font-medium text-slate-700">
-                Specialty
-              </label>
-              <input
-                id="svc-spec"
+            <Field label="Specialty">
+              <Input
                 required
                 minLength={2}
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
-            <div>
-              <label htmlFor="svc-dur" className="block text-sm font-medium text-slate-700">
-                Duration (minutes)
-              </label>
-              <input
-                id="svc-dur"
+            </Field>
+            <Field label="Visit length" hint="In minutes.">
+              <Input
                 type="number"
+                inputMode="numeric"
                 required
                 min={5}
                 max={480}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
+            </Field>
           </div>
-          <div>
-            <label htmlFor="svc-desc" className="block text-sm font-medium text-slate-700">
-              Description
-            </label>
-            <textarea
-              id="svc-desc"
+          <Field label="What it is" hint="One line a patient would understand.">
+            <Textarea
               rows={2}
               maxLength={1000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
-          <div>
-            <label htmlFor="svc-prep" className="block text-sm font-medium text-slate-700">
-              Default Preparation Instructions
-            </label>
-            <textarea
-              id="svc-prep"
+          </Field>
+          <Field
+            label="Before the visit"
+            hint="CareLoop reads this to every patient who books this service. Leave it empty if there is nothing to prepare."
+          >
+            <Textarea
               rows={3}
               maxLength={2000}
               value={prep}
               onChange={(e) => setPrep(e.target.value)}
-              placeholder="e.g., Fast for 8 hours before arrival..."
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Do not eat or drink anything except water for 8 hours before you come."
             />
-          </div>
+          </Field>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
+            <Button variant="quiet" onClick={() => setModalOpen(false)} disabled={saving}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Service'}
-            </button>
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editing ? 'Save changes' : 'Add service'}
+            </Button>
           </div>
         </form>
       </Modal>

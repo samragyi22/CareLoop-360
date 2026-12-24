@@ -1,134 +1,105 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Pagination } from '../components/Pagination';
-import { StatusPill } from '../components/StatusPill';
+import { PageHeader, Sheet, Spinner } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
 import { fetchClinicPatients, type ClinicPatientRow } from '../services/clinic.service';
-import type { PaginationMeta } from '../services/types';
+import type { ConsentPurpose, PaginationMeta } from '../services/types';
+import { formatRelativeDay } from '../utils/format';
+
+export const CONSENT_SHORT: Record<ConsentPurpose, string> = {
+  APPOINTMENT_REMINDERS: 'reminders',
+  FOLLOW_UP_CALLS: 'check-in calls',
+  PREPARATION_INSTRUCTIONS: 'preparation instructions',
+  ADMINISTRATIVE_UPDATES: 'clinic messages',
+  VOICE_RECORDING: 'keeping transcripts',
+};
+
+export const LANGUAGE_LABEL: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  'hi-en': 'Hinglish',
+};
 
 export function ClinicPatients() {
   const [page, setPage] = useState(1);
-  const [items, setItems] = useState<ClinicPatientRow[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    limit: 20,
-    total: 0,
-    totalPages: 1,
-  });
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<ClinicPatientRow[] | null>(null);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const load = () => {
     setError(null);
-    try {
-      const res = await fetchClinicPatients(page);
-      setItems(res.items);
-      setPagination(res.pagination);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to load clinic patients.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [page]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    fetchClinicPatients(page)
+      .then((result) => {
+        setRows(result.items);
+        setPagination(result.pagination);
+      })
+      .catch((err) => setError(getApiErrorMessage(err, 'Could not load patients.')));
+  };
+  useEffect(load, [page]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Patients</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Shows only patients who have requested or completed an appointment with your clinic,
-          along with communication preferences and consent status. Outbound calls begin in Phase 5.
-        </p>
-      </div>
-
-      {error && <ErrorBanner message={error} onRetry={loadData} />}
-
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
-      ) : items.length === 0 ? (
+    <div>
+      <PageHeader
+        eyebrow="Everyone with a visit at this clinic"
+        title="Patients"
+        lede="Open a patient to see their timeline: what they told CareLoop, what the clinic sent them, and every visit."
+      />
+      {error && <ErrorBanner message={error} onRetry={load} />}
+      {!rows ? (
+        <Spinner label="Opening the patient list" />
+      ) : rows.length === 0 ? (
         <EmptyState
-          title="No associated patients yet"
-          description="Patients appear here only after submitting an appointment request with your clinic."
+          title="No patients yet"
+          description="A patient appears here once they have booked a visit with one of your doctors."
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <Sheet flush>
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+            <table className="ledger">
+              <thead>
                 <tr>
-                  <th className="px-5 py-3">Patient</th>
-                  <th className="px-5 py-3">Language / TZ</th>
-                  <th className="px-5 py-3">Preferences</th>
-                  <th className="px-5 py-3">Consents</th>
-                  <th className="px-5 py-3">Visits</th>
+                  <th>Patient</th>
+                  <th>Phone</th>
+                  <th>Speaks</th>
+                  <th>Visits</th>
+                  <th>Latest visit</th>
+                  <th>May be called about</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((row) => (
-                  <tr key={row.patient._id}>
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-slate-900">{row.patient.userId?.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {row.patient.userId?.phone || row.patient.userId?.email}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3 text-xs text-slate-600">
-                      <div>{row.patient.preferredLanguage.toUpperCase()}</div>
-                      <div className="text-slate-400">{row.patient.timezone}</div>
-                    </td>
-                    <td className="px-5 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {row.patient.communicationPreferences.voiceCalls && (
-                          <StatusPill label="Voice" tone="info" />
-                        )}
-                        {row.patient.communicationPreferences.email && (
-                          <StatusPill label="Email" tone="neutral" />
-                        )}
-                        {row.patient.communicationPreferences.sms && (
-                          <StatusPill label="SMS" tone="neutral" />
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3">
-                      {row.consents.length === 0 ? (
-                        <span className="text-xs text-slate-400">None recorded</span>
-                      ) : (
-                        <div className="flex flex-wrap gap-1">
-                          {row.consents.map((c) => (
-                            <StatusPill
-                              key={c._id}
-                              label={`${c.consentPurpose.split('_')[0]}: ${c.status}`}
-                              tone={
-                                c.status === 'GRANTED'
-                                  ? 'ok'
-                                  : c.status === 'REVOKED'
-                                    ? 'error'
-                                    : 'neutral'
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-xs text-slate-600">
-                      <div className="font-medium text-slate-900">{row.appointmentCount}</div>
-                      <div className="text-slate-400">
-                        Last {new Date(row.latestAppointmentDate).toLocaleDateString()}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+              <tbody>
+                {rows.map((row) => {
+                  const granted = [
+                    ...new Set(
+                      row.consents
+                        .filter((c) => c.status === 'GRANTED' && c.consentPurpose !== 'VOICE_RECORDING')
+                        .map((c) => CONSENT_SHORT[c.consentPurpose])
+                    ),
+                  ];
+                  return (
+                    <tr key={row.patient._id}>
+                      <td>
+                        <Link to={`/clinic/patients/${row.patient._id}`} className="link">
+                          {row.patient.userId.name}
+                        </Link>
+                      </td>
+                      <td className="num whitespace-nowrap text-sm">{row.patient.userId.phone ?? '—'}</td>
+                      <td>{LANGUAGE_LABEL[row.patient.preferredLanguage] ?? row.patient.preferredLanguage}</td>
+                      <td className="num">{row.appointmentCount}</td>
+                      <td className="num whitespace-nowrap text-sm">{formatRelativeDay(row.latestAppointmentDate)}</td>
+                      <td className="text-sm text-ink-2">
+                        {granted.length > 0 ? granted.join(', ') : <span className="text-signal-deep">Nothing: has not agreed to calls</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-          <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
+          {pagination && <Pagination pagination={pagination} onPageChange={setPage} />}
+        </Sheet>
       )}
     </div>
   );

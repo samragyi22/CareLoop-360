@@ -12,13 +12,14 @@ async function startWorker(): Promise<void> {
 
   await connectDatabase();
 
-  // Phase 1 foundation: worker stays ready without running fake jobs.
+  // Reminders and follow-up scheduling run inside the API (src/jobs/scheduler.ts). This process is
+  // kept for work that should not share the API's event loop, such as a telephony call queue.
   // Reminder, follow-up, and Twilio outbound call processing will be added in later phases.
   keepAliveTimer = setInterval(() => {
     // Keep the event loop active for managed worker process monitoring.
   }, 60_000);
 
-  logger.info('CareLoop worker is ready (no scheduled job processors active in Phase 1)');
+  logger.info('CareLoop worker is ready (no job processors registered)');
 }
 
 async function shutdown(signal: string): Promise<void> {
