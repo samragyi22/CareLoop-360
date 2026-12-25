@@ -47,7 +47,7 @@ import type {
 } from './types';
 
 const MAX_HISTORY_ENTRIES = 10;
-const OFFERS_TO_CLOSE = /anything else|aur kuch|aur kisi|और कुछ|और किसी|what else can i/i;
+const OFFERS_TO_CLOSE = /anything else|aur (kuch|kya|kisi)|और (कुछ|क्या|किसी)|what else can i/i;
 
 export interface TurnReply {
   text: string;
@@ -92,6 +92,8 @@ export class CentralSupervisor {
   private previousTurn: Promise<unknown> = Promise.resolve();
   private script: OutreachScript | null = null;
   private closingOffered = false;
+  // True for the one turn that follows a booking, move or cancellation being saved.
+  private justSettled = false;
   private unclearAnswers = 0;
 
   private readonly agentsUsed = new Set<AgentType>();
@@ -152,40 +154,36 @@ export class CentralSupervisor {
       outcomes: this.outcomes,
       transcript: this.transcript,
       language: this.state.language,
-      direction: this.identity.outreachId ? 'OUTBOUND' : 'INBOUND',
+      direction: this.isPhoneCall ? 'OUTBOUND' : 'INBOUND',
       outreachId: this.outreachId,
       clinicId: this.clinicId ?? this.state.selectedClinic?.id ?? null,
     };
   }
 
-  // What CareLoop says when the line connects. On a call placed for the clinic it speaks first and
-  // checks who has answered; otherwise it greets and mentions anything the clinic has waiting.
+  // The first line. The voice agent greets the patient and waits to be told what they need. The
+  // calling agent speaks for the clinic, and checks who has answered before anything else.
   async opening(): Promise<TurnReply> {
-    const ctx = this.buildCtx(new AbortController().signal);
-    try {
-      this.script = await OutreachScript.load({
-        patientId: this.identity.patientId,
-        outreachId: this.identity.outreachId,
-        patientFirstName: this.firstName,
-        everythingWaiting: this.identity.channel === 'PHONE',
-      });
-    } catch (err) {
-      logger.warn('Could not load waiting clinic messages', {
-        sessionId: this.sessionId,
-        message: err instanceof Error ? err.message : 'unknown',
-      });
-    }
-    let text: string;
-    if (this.script) {
-      this.clinicId = this.script.clinicId;
-      this.outreachId = this.script.outreachId;
-      text = await this.script.opening(this.state.language, ctx);
-    } else {
-      text = say.greeting(this.firstName, this.state.language);
-    }
-    this.pushHistory('assistant', text);
-    this.record('careloop', text);
-    return { text };
+    const reply = this.isPhoneCall ? await this.openPhoneCall() : { text: say.greeting(this.firstName, this.state.language) };
+    this.pushHistory('assistant', reply.text);
+    this.record('careloop', reply.text);
+    return reply;
+  }
+
+  private get isPhoneCall(): boolean {
+    return this.identity.channel === 'PHONE';
+  }
+
+  private async openPhoneCall(): Promise<TurnReply> {
+    this.script = await OutreachScript.load({
+      patientId: this.identity.patientId,
+      outreachId: this.identity.outreachId,
+      patientFirstName: this.firstName,
+    });
+    // The clinic withdrew the message while the phone was ringing.
+    if (!this.script) return { text: say.nothingWaiting({ name: this.firstName }, this.state.language), endCall: true };
+    this.clinicId = this.script.clinicId;
+    this.outreachId = this.script.outreachId;
+    return { text: await this.script.opening(this.state.language, this.buildCtx(new AbortController().signal)) };
   }
 
   // The call is over: keep what a half-finished clinic call collected, and let the rest ring again.
@@ -238,7 +236,8 @@ export class CentralSupervisor {
       this.pushHistory('assistant', text);
       this.record('patient', trimmed);
       this.record('careloop', text);
-      this.closingOffered = OFFERS_TO_CLOSE.test(text);
+      // Words that could not be made out leave "anything else?" standing, so the next no still ends it.
+      if (!isUnreadableTranscript(trimmed)) this.closingOffered = OFFERS_TO_CLOSE.test(text);
       return { text, endCall: reply.endCall };
     } catch (err) {
       if (signal.aborted && this.history.at(-1)?.role === 'user') this.unanswered = trimmed;
@@ -257,6 +256,8 @@ export class CentralSupervisor {
   private async answer(text: string, signal: AbortSignal): Promise<TurnReply> {
     const lang = this.noteLanguage(text);
     const ctx = this.buildCtx(signal, text);
+    const afterSettling = this.justSettled;
+    this.justSettled = false;
 
     // 1. Emergency guardrail: fixed rules that no prompt can talk around.
     if (detectEmergency(text)) return this.guardrail(ctx, text, 'EMERGENCY');
@@ -268,7 +269,15 @@ export class CentralSupervisor {
       return { text: say.didNotCatch(waiting, lang) };
     }
 
-    // 2. An explicit answer to a booking that was read back.
+    // 2. A phone call only delivers the clinic's messages and takes back the patient's reply. It never
+    // turns into the voice agent, so nothing below applies to it.
+    if (this.isPhoneCall) {
+      if (!this.script) return { text: say.goodbye(this.firstName, lang), endCall: true };
+      this.state.activeAgent = 'FOLLOW_UP';
+      return this.script.handle(text, lang, ctx);
+    }
+
+    // 3. An explicit answer to a booking that was read back.
     const pending = getActivePendingConfirmation(this.state);
     if (pending) {
       const decision = matchExplicitConfirmation(text, pending.action);
@@ -291,18 +300,18 @@ export class CentralSupervisor {
     }
     this.unclearAnswers = 0;
 
-    // 3. A clinic message being delivered.
-    if (this.script?.active) {
-      this.state.activeAgent = 'FOLLOW_UP';
-      const scripted = await this.script.handle(text, lang, ctx);
-      if (scripted) return scripted;
-    }
-
     // 4. Route.
     if (this.closingOffered && saysNothingMore(text)) {
       return { text: say.goodbye(this.firstName, lang), endCall: true };
     }
     const route = routeTurn(text, this.state);
+    // A bare "no" turns down whatever was offered. Left to the model, it can become a request for staff.
+    if (route.kind === 'AGENT' && saysNothingMore(text)) return { text: say.declined(lang) };
+    // Just after a visit is saved, a few words that fit nothing ("achha", a misheard scrap) are not a
+    // new request. The model would take them for one and bring the same booking up again.
+    if (afterSettling && route.kind === 'AGENT' && route.guess && text.trim().split(/\s+/).length <= 4) {
+      return { text: say.anythingElse(lang) };
+    }
 
     if (route.kind === 'SMALLTALK') {
       if (route.type === 'GOODBYE') return { text: say.goodbye(this.firstName, lang), endCall: true };
@@ -473,6 +482,9 @@ export class CentralSupervisor {
       ctx.state.offeredTimes = [];
       ctx.state.slotPurpose = null;
       ctx.state.workflowStep = 'IDLE';
+      // This visit is settled, so what comes next is not automatically about booking.
+      ctx.state.activeAgent = null;
+      this.justSettled = true;
       if (pending.action === 'BOOK') {
         return say.booked({ service: p.serviceName, doctor: p.doctorName, clinic: p.clinicName, when }, lang);
       }

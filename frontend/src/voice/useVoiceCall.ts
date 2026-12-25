@@ -121,7 +121,6 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
   const [confirmation, setConfirmation] = useState<PendingConfirmationCard | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
-  const [direction, setDirection] = useState<'inbound' | 'outbound'>('inbound');
 
   // Read by the trace canvas every frame, so kept out of React state.
   const micLevelRef = useRef(0);
@@ -135,7 +134,6 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
   const workletUrlRef = useRef<string | null>(null);
   const sessionReadyRef = useRef(false);
   const heardMicSignalRef = useRef(false);
-  const outreachIdRef = useRef<string | undefined>(undefined);
 
   const playbackCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -422,7 +420,7 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
 
     let sessionTicket;
     try {
-      sessionTicket = await createVoiceSession(outreachIdRef.current);
+      sessionTicket = await createVoiceSession();
     } catch (err) {
       cleanupResources();
       setError(getApiErrorMessage(err, 'Unable to start the call.'));
@@ -504,7 +502,6 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
           if (typeof msg.outputSampleRate === 'number') playbackRateRef.current = msg.outputSampleRate;
           if (captureCtxRef.current?.state === 'suspended') void captureCtxRef.current.resume().catch(() => {});
           if (playbackCtxRef.current?.state === 'suspended') void playbackCtxRef.current.resume().catch(() => {});
-          setDirection(msg.direction === 'outbound' ? 'outbound' : 'inbound');
           setStartedAt((t) => t ?? Date.now());
           setState('listening');
           if (noSignalTimerRef.current !== null) window.clearTimeout(noSignalTimerRef.current);
@@ -595,20 +592,15 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
     };
   }, [addCaption, cleanupResources, flushPcmBuffer, schedulePcmPlayback, stopPlayback]);
 
-  // Starts a call. Pass the id of a ringing clinic call to answer that one.
-  const start = useCallback(
-    (outreachId?: string) => {
-      outreachIdRef.current = outreachId;
-      reconnectAttemptsRef.current = 0;
-      setCaptions([]);
-      setWorksheet([]);
-      setConfirmation(null);
-      setStartedAt(null);
-      setEndedAt(null);
-      void connect();
-    },
-    [connect]
-  );
+  const start = useCallback(() => {
+    reconnectAttemptsRef.current = 0;
+    setCaptions([]);
+    setWorksheet([]);
+    setConfirmation(null);
+    setStartedAt(null);
+    setEndedAt(null);
+    void connect();
+  }, [connect]);
 
   const end = useCallback(() => {
     manualEndRef.current = true;
@@ -664,7 +656,6 @@ export function useVoiceCall(options: { onWorkflowUpdate?: () => void } = {}) {
     confirmation,
     startedAt,
     endedAt,
-    direction,
     micLevelRef,
     outLevelRef,
     start,

@@ -1,97 +1,116 @@
 @import "tailwindcss";
-@import "@fontsource-variable/fraunces/opsz.css";
-@import "@fontsource-variable/fraunces/opsz-italic.css";
 @import "@fontsource-variable/anek-latin/wdth.css";
 @import "@fontsource-variable/anek-devanagari/wdth.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
-@import "@fontsource/kalam/400.css";
 
 /*
-  CareLoop looks like the paper a clinic already runs on: the OPD register, the token slip, the
-  prescription pad, the rubber stamp. Warm paper, ruled lines, one pharmacy green, vermilion for
-  anything urgent, and blue ink for words a doctor wrote.
+  CareLoop is a conversation that comes back round, and the look is built from those two things.
+
+  Who is speaking. Each voice has one colour, the same on every screen: cobalt is CareLoop (so it
+  is also the colour of anything to press), apricot is the patient, plum is the doctor. Speech is
+  drawn as speech, in bubbles and voice bars. Green, amber and red are kept for how something
+  turned out and are never used for a voice.
+
+  The loop. The mark, the track on the front page, the numbered steps and the buttons are all drawn
+  as one thick line with round ends.
+
+  The type is Anek, an Indian family drawn for Devanagari and Latin together, so Hindi and English
+  carry the same weight. Headings use its widest cut.
 */
 @theme {
   --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces Variable", "Anek Devanagari Variable", Georgia, serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
-  --font-hand: "Kalam", "Anek Devanagari Variable", cursive;
 
-  --color-paper: #f4f0e6;
-  --color-sheet: #fcfaf5;
-  --color-well: #ebe5d6;
-  --color-ink: #1d1c18;
-  --color-ink-2: #4b483f;
-  --color-ink-3: #787263;
-  --color-rule: #d9d1bd;
-  --color-rule-2: #b8ae96;
+  --color-paper: #f3f5fb; /* the page */
+  --color-sheet: #ffffff; /* cards and fields */
+  --color-well: #e9ecf6; /* anything set into the page */
+  --color-ink: #14172f;
+  --color-ink-2: #444963;
+  --color-ink-3: #60667f;
+  --color-rule: #dfe3ef;
+  --color-rule-2: #b3b9cf;
 
-  --color-leaf: #0b5d3b;
-  --color-leaf-deep: #073b26;
-  --color-leaf-wash: #dbe9da;
-  --color-spine: #10291f;
-  --color-spine-2: #1b3a2d;
+  --color-brand: #2036d8; /* CareLoop, and anything to press */
+  --color-brand-deep: #1626a0;
+  --color-brand-wash: #e7ebff;
 
-  --color-signal: #c2401f;
-  --color-signal-deep: #9a3013;
-  --color-signal-wash: #f6dfd4;
+  --color-patient: #ffb48f;
+  --color-patient-deep: #a8430f;
+  --color-patient-wash: #ffe9de;
 
-  --color-haldi: #8a5a0b;
-  --color-haldi-line: #c79a3b;
-  --color-haldi-wash: #f4e6c0;
+  --color-doctor: #85226f;
+  --color-doctor-wash: #f9e8f5;
 
-  --color-pen: #2b3a8c;
-  --color-pen-wash: #e1e4f5;
+  --color-ok: #0d7547;
+  --color-ok-wash: #dcf4e7;
+  --color-wait: #7c4a00;
+  --color-wait-wash: #fff0cc;
+  --color-signal: #d3263a;
+  --color-signal-deep: #a9182b;
+  --color-signal-wash: #fde7ea;
 
-  --animate-ring: ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
-  --animate-stamp: stamp 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-  --animate-rise: rise 0.28s ease-out both;
+  --radius-tag: 6px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-panel: 32px;
+
+  --animate-ring: ring 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  --animate-stamp: stamp 0.42s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-rise: rise 0.38s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
 @keyframes ring {
-  0% { transform: scale(1); opacity: 0.5; }
-  100% { transform: scale(1.65); opacity: 0; }
+  0% { transform: scale(1); opacity: 0.55; }
+  70%, 100% { transform: scale(1.6); opacity: 0; }
 }
 @keyframes stamp {
-  0% { transform: scale(1.7) rotate(-9deg); opacity: 0; }
-  100% { transform: scale(1) rotate(-4deg); opacity: 1; }
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 @keyframes rise {
-  0% { transform: translateY(6px); opacity: 0; }
+  0% { transform: translateY(12px); opacity: 0; }
   100% { transform: translateY(0); opacity: 1; }
 }
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.25; }
 }
+@keyframes voice {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes go-round {
+  to { offset-distance: 100%; }
+}
 
 @layer base {
   html {
     background: var(--color-paper);
+    scroll-behavior: smooth;
   }
   body {
     font-family: var(--font-sans);
     font-weight: 420;
-    font-size: 15.5px;
+    font-size: 16px;
     line-height: 1.5;
     color: var(--color-ink);
     background-color: var(--color-paper);
-    /* The faint grain of register paper. */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.11 0 0 0 0 0.09 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: var(--color-leaf);
-    color: var(--color-sheet);
+    background: var(--color-patient);
+    color: var(--color-ink);
   }
   :focus-visible {
-    outline: 2px solid var(--color-leaf);
+    outline: 2.5px solid var(--color-brand);
     outline-offset: 2px;
   }
+  /* text-wrap-style, not text-wrap: the short form also cancels a no-wrap set on a parent. */
   h1, h2, h3 {
-    text-wrap: balance;
+    text-wrap-style: balance;
+  }
+  p, li, dd {
+    text-wrap-style: pretty; /* no single word left alone on the last line */
   }
   button {
     cursor: pointer;
@@ -100,8 +119,12 @@
     cursor: not-allowed;
   }
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
@@ -109,111 +132,106 @@
 }
 
 @layer components {
-  /* Headings set like a clinic letterhead. */
   .display {
-    font-family: var(--font-display);
-    font-weight: 540;
-    font-variation-settings: "opsz" 96;
-    letter-spacing: -0.018em;
-    line-height: 1.06;
+    font-stretch: 125%;
+    font-weight: 640;
+    letter-spacing: -0.032em;
+    line-height: 1.02;
   }
   .title {
-    font-family: var(--font-display);
-    font-weight: 560;
-    font-variation-settings: "opsz" 36;
-    letter-spacing: -0.008em;
-    line-height: 1.18;
-  }
-
-  /* The small condensed capitals printed above a form field. */
-  .label {
-    font-stretch: 82%;
+    font-stretch: 112%;
     font-weight: 640;
-    font-size: 0.71rem;
-    letter-spacing: 0.085em;
-    text-transform: uppercase;
+    letter-spacing: -0.014em;
+    line-height: 1.22;
+  }
+
+  /* The small line that names a field, a figure or an entry. */
+  .label {
+    font-size: 0.875rem;
+    font-weight: 520;
+    line-height: 1.35;
     color: var(--color-ink-3);
-    line-height: 1.3;
   }
 
+  /* Times, dates, phone numbers and counts: every digit the same width, so columns line up. */
   .num {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
   }
 
-  /* Words a clinician wrote, in their own blue ink. */
-  .hand {
-    font-family: var(--font-hand);
-    color: var(--color-pen);
-    font-size: 1.08em;
-    line-height: 1.45;
+  /* Words a clinician wrote, wherever they appear. */
+  .doctor-words {
+    color: var(--color-doctor);
+    font-weight: 500;
   }
 
   .sheet {
     background: var(--color-sheet);
     border: 1px solid var(--color-rule);
-    border-radius: 3px;
+    border-radius: var(--radius-card);
   }
-  /* A sheet resting on the pile beneath it. */
-  .sheet-stack {
-    box-shadow: 3px 3px 0 0 var(--color-rule);
+  /* A sheet that sits above the page: dialogs, and the one thing to look at. */
+  .sheet-raised {
+    border-width: 0;
+    box-shadow:
+      0 1px 2px rgb(20 23 47 / 0.06),
+      0 24px 48px -20px rgb(20 23 47 / 0.28);
   }
 
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 3px;
-    border: 1px solid transparent;
-    padding: 0.56rem 1rem;
-    font-weight: 560;
-    font-size: 0.94rem;
-    line-height: 1.2;
+    gap: 0.5rem;
+    border-radius: 999px;
+    border: 1.5px solid transparent;
+    padding: 0.62rem 1.25rem;
+    font-weight: 600;
+    font-size: 1rem;
+    line-height: 1.25;
     white-space: nowrap;
-    transition: background-color 0.12s, border-color 0.12s, color 0.12s, transform 0.06s;
+    transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.08s;
   }
   .btn:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: scale(0.98);
   }
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.42;
   }
   .btn-primary {
-    background: var(--color-leaf);
-    color: var(--color-sheet);
+    background: var(--color-brand);
+    color: #fff;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-leaf-deep);
+    background: var(--color-brand-deep);
   }
   .btn-ink {
     background: var(--color-ink);
-    color: var(--color-sheet);
+    color: #fff;
   }
   .btn-ink:hover:not(:disabled) {
-    background: #000;
+    background: #2b3052;
   }
   .btn-line {
-    background: transparent;
+    background: var(--color-sheet);
     border-color: var(--color-rule-2);
     color: var(--color-ink);
   }
   .btn-line:hover:not(:disabled) {
-    border-color: var(--color-ink);
-    background: var(--color-sheet);
+    border-color: var(--color-brand);
+    color: var(--color-brand);
   }
   .btn-danger {
-    background: transparent;
-    border-color: var(--color-signal);
+    background: var(--color-sheet);
+    border-color: color-mix(in srgb, var(--color-signal) 45%, white);
     color: var(--color-signal-deep);
   }
   .btn-danger:hover:not(:disabled) {
     background: var(--color-signal);
-    color: var(--color-sheet);
+    border-color: var(--color-signal);
+    color: #fff;
   }
   .btn-quiet {
-    padding-inline: 0.5rem;
+    padding-inline: 0.85rem;
     color: var(--color-ink-2);
   }
   .btn-quiet:hover:not(:disabled) {
@@ -221,33 +239,64 @@
     color: var(--color-ink);
   }
   .btn-sm {
-    padding: 0.36rem 0.7rem;
-    font-size: 0.86rem;
+    padding: 0.38rem 0.95rem;
+    font-size: 0.925rem;
+  }
+  .btn-sm.btn-quiet {
+    padding-inline: 0.7rem;
+  }
+
+  /* On a cobalt panel the same buttons turn white. */
+  .on-brand :focus-visible {
+    outline-color: #fff;
+  }
+  .on-brand .btn-primary {
+    background: #fff;
+    color: var(--color-brand);
+  }
+  .on-brand .btn-primary:hover:not(:disabled) {
+    background: var(--color-patient);
+    color: var(--color-ink);
+  }
+  .on-brand .btn-line {
+    background: transparent;
+    border-color: rgb(255 255 255 / 0.5);
+    color: #fff;
+  }
+  .on-brand .btn-line:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.12);
+    border-color: #fff;
+  }
+  .on-brand .btn-quiet {
+    color: #fff;
+  }
+  .on-brand .btn-quiet:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.14);
   }
 
   .field {
     display: block;
     width: 100%;
     background: var(--color-sheet);
-    border: 1px solid var(--color-rule-2);
-    border-radius: 3px;
-    padding: 0.55rem 0.7rem;
+    border: 1.5px solid var(--color-rule-2);
+    border-radius: var(--radius-control);
+    padding: 0.62rem 0.85rem;
     font: inherit;
-    font-size: 0.97rem;
+    font-size: 1rem;
     color: var(--color-ink);
-    transition: border-color 0.12s, box-shadow 0.12s;
+    transition: border-color 0.14s, box-shadow 0.14s;
   }
   .field::placeholder {
     color: var(--color-ink-3);
-    opacity: 0.75;
+    opacity: 1;
   }
   .field:hover:not(:disabled) {
     border-color: var(--color-ink-3);
   }
   .field:focus {
     outline: none;
-    border-color: var(--color-leaf);
-    box-shadow: 0 0 0 2px var(--color-leaf-wash);
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 4px var(--color-brand-wash);
   }
   .field:disabled {
     background: var(--color-well);
@@ -258,141 +307,169 @@
     filter: grayscale(1) brightness(0.55);
     cursor: pointer;
   }
-  .field.num {
-    font-family: var(--font-mono);
-  }
   select.field {
     appearance: none;
-    padding-right: 2rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%234b483f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    padding-right: 2.4rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1.2 1.5l4.8 4.8 4.8-4.8' stroke='%23444963' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.7rem center;
+    background-position: right 0.95rem center;
   }
   textarea.field {
     line-height: 1.5;
     resize: vertical;
   }
 
-  /* Rubber stamps for status. */
+  /* How something stands: a tinted tag, or a solid one when it is the news on the page. */
   .stamp {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    font-family: var(--font-sans);
-    font-stretch: 80%;
-    font-weight: 660;
-    font-size: 0.68rem;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    line-height: 1.45;
-    padding: 0.1rem 0.42rem 0.02rem;
-    border: 1.5px solid currentColor;
-    border-radius: 2px;
+    gap: 0.35rem;
+    padding: 0.16rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.4;
     white-space: nowrap;
-    color: var(--color-ink-3);
+    background: var(--color-well);
+    color: var(--color-ink-2);
   }
-  .stamp-good { color: var(--color-leaf); }
-  .stamp-wait { color: var(--color-haldi); }
-  .stamp-alert { color: var(--color-signal-deep); }
-  .stamp-pen { color: var(--color-pen); }
-  .stamp-mute { color: var(--color-ink-3); }
-  .stamp-solid {
-    background: var(--color-signal);
-    border-color: var(--color-signal);
-    color: var(--color-sheet);
-  }
+  .stamp-good { background: var(--color-ok-wash); color: var(--color-ok); }
+  .stamp-wait { background: var(--color-wait-wash); color: var(--color-wait); }
+  .stamp-alert { background: var(--color-signal-wash); color: var(--color-signal-deep); }
+  .stamp-pen { background: var(--color-brand-wash); color: var(--color-brand-deep); }
+  .stamp-mute { background: var(--color-well); color: var(--color-ink-2); }
+  .stamp-solid { background: var(--color-signal); color: #fff; }
   .stamp-lg {
-    font-size: 0.86rem;
-    padding: 0.22rem 0.65rem 0.12rem;
-    border-width: 2px;
+    padding: 0.42rem 1rem;
+    font-size: 1rem;
   }
-  .stamp-tilt {
-    transform: rotate(-4deg);
-  }
+  .stamp-lg.stamp-good { background: var(--color-ok); color: #fff; }
 
-  /* The ruled pages of a register. */
   .ledger {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.95rem;
   }
   .ledger thead th {
     text-align: left;
-    padding: 0.6rem 0.9rem 0.45rem;
-    border-bottom: 1.5px solid var(--color-ink);
-    font-stretch: 82%;
-    font-weight: 640;
-    font-size: 0.7rem;
-    letter-spacing: 0.085em;
-    text-transform: uppercase;
-    color: var(--color-ink-2);
+    padding: 0.85rem 0.9rem 0.7rem;
+    border-bottom: 1px solid var(--color-rule);
+    font-weight: 520;
+    font-size: 0.875rem;
+    color: var(--color-ink-3);
     white-space: nowrap;
   }
   .ledger tbody td {
-    padding: 0.72rem 0.9rem;
+    padding: 0.9rem;
     border-bottom: 1px solid var(--color-rule);
-    vertical-align: top;
+    vertical-align: baseline; /* the first line of every cell sits level, whatever its size */
+  }
+  .ledger :is(th, td):first-child {
+    padding-left: 1.25rem;
+  }
+  .ledger :is(th, td):last-child {
+    padding-right: 1.25rem;
   }
   .ledger tbody tr:last-child td {
     border-bottom: 0;
   }
+  /* A small button is taller than a line of text; this stops it making the row taller. */
+  .ledger tbody td .btn-sm {
+    margin-block: -0.3rem;
+  }
   .ledger tbody tr:hover td {
-    background: color-mix(in srgb, var(--color-well) 45%, transparent);
+    background: color-mix(in srgb, var(--color-brand-wash) 38%, transparent);
   }
 
-  /* The red margin line down the left of a register page. */
-  .margin-rule {
-    position: relative;
-  }
-  .margin-rule::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: var(--margin, 2.6rem);
-    width: 1px;
-    background: color-mix(in srgb, var(--color-signal) 38%, transparent);
-    pointer-events: none;
-  }
-
-  /* A token slip: torn along a perforated edge. */
+  /* A visit: when on the left in CareLoop's colour, what and who beside it. */
   .slip {
-    position: relative;
+    display: flex;
+    overflow: hidden;
     background: var(--color-sheet);
     border: 1px solid var(--color-rule);
-    border-radius: 3px;
+    border-radius: var(--radius-card);
   }
-  .slip-tear {
-    border-left: 1.5px dashed var(--color-rule-2);
+  .slip-time {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 7.25rem;
+    padding: 1.1rem 0.5rem;
+    text-align: center;
+    background: var(--color-brand-wash);
+    color: var(--color-brand-deep);
   }
-  .slip::before,
-  .slip::after {
-    content: "";
-    position: absolute;
-    left: var(--tear, 6.5rem);
-    width: 14px;
-    height: 14px;
-    margin-left: -7px;
-    border-radius: 50%;
-    background: var(--color-paper);
-    border: 1px solid var(--color-rule);
+
+  /* Speech, in the colour of whoever is talking. The square corner is on their side: the left for
+     the other person, the right (.bubble-right) for whoever is looking at the screen. A dated list
+     keeps everyone on the left, next to the date. */
+  .bubble {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.65rem 1.05rem;
+    border-radius: 20px 20px 20px 5px;
+    color: var(--color-ink);
+    line-height: 1.4;
+    text-wrap-style: auto; /* fill each line, so the bubble fits its words */
   }
-  .slip::before { top: -8px; }
-  .slip::after { bottom: -8px; }
+  .bubble-right {
+    border-radius: 20px 20px 5px 20px;
+  }
+  .bubble-patient {
+    background: var(--color-patient-wash);
+  }
+  .bubble-careloop {
+    background: var(--color-brand-wash);
+  }
+  .bubble-doctor {
+    background: var(--color-doctor-wash);
+    color: var(--color-doctor);
+    font-weight: 500;
+  }
+  .on-brand .bubble-patient {
+    background: var(--color-patient);
+  }
+  .on-brand .bubble-careloop {
+    background: #fff;
+  }
+
+  /* A row of voice bars. Each bar sets its own height and delay. */
+  .voice-bars {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .voice-bars > span {
+    width: 4px;
+    border-radius: 999px;
+    background: currentColor;
+    animation: voice 1.1s ease-in-out infinite;
+  }
+
+  /* The call going round the loop on the front page. */
+  .loop-runner {
+    display: none;
+  }
+  @supports (offset-path: border-box) {
+    .loop-runner {
+      display: block;
+      offset-path: border-box;
+      offset-rotate: 0deg;
+      animation: go-round 16s linear infinite;
+    }
+  }
 
   .link {
-    color: var(--color-leaf);
-    font-weight: 560;
+    color: var(--color-brand);
+    font-weight: 580;
     text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, var(--color-brand) 32%, transparent);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3.5px;
+    transition: text-decoration-color 0.14s;
   }
   .link:hover {
-    color: var(--color-leaf-deep);
-    text-decoration-thickness: 2px;
-  }
-
-  .rule-dashed {
-    border-top: 1px dashed var(--color-rule-2);
+    text-decoration-color: currentColor;
   }
 }

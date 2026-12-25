@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { AGENT_LABELS } from '../agents/agents';
 import { getActivePendingConfirmation } from '../agents/conversationState';
+import { detectEmergency, detectUrgentAmbiguous } from '../agents/safety';
 import { CentralSupervisor, type TurnReply } from '../agents/supervisor';
 import type { TraceEvent } from '../agents/types';
 import { env } from '../config/env';
@@ -206,7 +207,7 @@ export class VoiceSession {
       outputSampleRate: TTS_SAMPLE_RATE,
       supportedLanguages: ['en', 'hi'],
       ttsProtocol: this.tts.protocolVersion,
-      direction: this.identity.outreachId ? 'outbound' : 'inbound',
+      direction: this.identity.channel === 'PHONE' ? 'outbound' : 'inbound',
     });
     this.setPhase('listening');
     void this.speakOpening();
@@ -322,6 +323,16 @@ export class VoiceSession {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (this.phase === 'speaking' && looksLikeEcho(trimmed, this.currentSpokenText)) return;
+    // A phone call is over once CareLoop is saying goodbye. A stray "okay, bye" must not hold the line
+    // open, but someone who suddenly needs help is still heard.
+    if (
+      this.endAfterPlayback &&
+      this.identity.channel === 'PHONE' &&
+      !detectEmergency(trimmed) &&
+      !detectUrgentAmbiguous(trimmed)
+    ) {
+      return;
+    }
     this.lastActivityAt = Date.now();
     this.transcriptEvents += 1;
 

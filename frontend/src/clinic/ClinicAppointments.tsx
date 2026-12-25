@@ -182,7 +182,7 @@ function ConsentSummary({ consents }: { consents: ConsentRecord[] }) {
   const groups: Array<{ label: string; tone: string; consents: ConsentRecord[] }> = [
     {
       label: 'Agreed to',
-      tone: 'text-leaf',
+      tone: 'text-ok',
       consents: consents.filter((c) => c.status === 'GRANTED'),
     },
     {
@@ -239,8 +239,9 @@ export function ClinicAppointments() {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTz, setRescheduleTz] = useState('UTC');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  // `quiet` is the timed refresh: the list is not dimmed while it runs.
+  const loadData = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError(null);
     try {
       const [apptRes, docRes] = await Promise.all([
@@ -263,8 +264,11 @@ export function ClinicAppointments() {
     }
   }, [statusFilter, doctorFilter, page]);
 
+  // A visit booked by voice or from the patient's own page appears here without a reload.
   useEffect(() => {
     void loadData();
+    const timer = window.setInterval(() => void loadData(true), 30_000);
+    return () => window.clearInterval(timer);
   }, [loadData]);
 
   const openDetail = async (appt: AppointmentRecord) => {
@@ -386,7 +390,7 @@ export function ClinicAppointments() {
       </div>
 
       <div className="mt-5 space-y-5">
-        {error && <ErrorBanner message={error} onRetry={loadData} />}
+        {error && <ErrorBanner message={error} onRetry={() => void loadData()} />}
 
         {!loaded ? (
           loading && <Spinner label="Opening the register" />
@@ -475,7 +479,6 @@ export function ClinicAppointments() {
                         <td className="text-right">
                           <Button
                             small
-                            className="-my-1"
                             variant={waiting ? 'line' : 'quiet'}
                             loading={openingId === appt._id}
                             disabled={openingId !== null}
@@ -520,7 +523,6 @@ export function ClinicAppointments() {
                   key={detail.status}
                   tone={STAMP_TONE[getAppointmentStatusTone(detail.status)]}
                   large
-                  tilt
                   className="animate-stamp"
                 >
                   {getAppointmentStatusLabel(detail.status)}
@@ -656,7 +658,7 @@ export function ClinicAppointments() {
                   </Button>
                 </div>
 
-                <div className="rule-dashed pt-4">
+                <div className="border-t border-rule pt-5">
                   <h3 className="title text-[1.2rem] text-ink">Move to another time</h3>
                   <p className="mt-0.5 text-sm text-ink-3">
                     The new time has to fall inside {detail.doctorId?.name ?? 'the doctor'}’s consulting hours.
@@ -692,7 +694,7 @@ export function ClinicAppointments() {
                 <div>
                   <p className="label mb-1">Before the visit</p>
                   {detail.preparationInstructions ? (
-                    <p className="hand">{detail.preparationInstructions}</p>
+                    <p className="doctor-words">{detail.preparationInstructions}</p>
                   ) : (
                     <p className="text-ink-3">No preparation was asked for.</p>
                   )}

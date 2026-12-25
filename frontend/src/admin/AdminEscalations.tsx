@@ -217,15 +217,17 @@ export function AdminEscalations() {
                         </td>
                         <td className="min-w-[17rem] max-w-md">
                           <p className="label">{categoryLabel(esc.reasonCategory)}</p>
-                          {question && <p className="mt-1 text-ink">“{question}”</p>}
+                          {question && <p className="bubble bubble-patient mt-1.5">{question}</p>}
                           {showSummary && (
-                            <p className={`mt-1 ${question ? 'text-sm text-ink-3' : 'text-ink-2'}`}>{esc.summary}</p>
+                            <p className={`mt-1.5 ${question ? 'text-[0.95rem] text-ink-3' : 'text-ink-2'}`}>
+                              {esc.summary}
+                            </p>
                           )}
                           {esc.response && (
-                            <div className="mt-2 border-l-2 border-pen pl-3">
-                              <p className="hand">{esc.response}</p>
+                            <div className="mt-2 flex flex-col items-end">
+                              <p className="bubble bubble-doctor bubble-right">{esc.response}</p>
                               {esc.respondedAt && (
-                                <p className="mt-0.5 text-xs text-ink-3">
+                                <p className="mt-1 text-sm text-ink-3">
                                   Answered {formatDayTime(esc.respondedAt)}
                                 </p>
                               )}

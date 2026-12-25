@@ -39,6 +39,7 @@ import {
   weekdayOf,
 } from './conversationState';
 import type { GroqToolDefinition } from './groqToolRunner';
+import { specialtyMatcher } from './specialties';
 import type {
   AgentContext,
   AgentType,
@@ -186,34 +187,6 @@ function nameScore(spoken: string, stored: string): number {
   return total / query.length;
 }
 
-// Everyday words for a specialty, in English and Hindi.
-const SPECIALTY_HINTS: Array<[RegExp, RegExp]> = [
-  [/skin|derma|twacha|rash|acne|hair|त्वचा/i, /dermat/i],
-  [/heart|cardio|\bdil\b|हृदय|दिल/i, /cardio/i],
-  [/child|kid|baby|bachch|bachho|paediat|pediat|बच्च/i, /p(a)?ediatric/i],
-  [/bone|joint|ortho|haddi|knee|हड्डी/i, /ortho/i],
-  [/eye|aankh|vision|ophthal|आँख|आंख/i, /ophthal|eye/i],
-  [/teeth|tooth|dental|dentist|daant|दाँत|दांत/i, /dent/i],
-  [/women|gyn|pregnan|mahila|स्त्री|महिला/i, /gyn|obstet/i],
-  [/\bear\b|nose|throat|\bent\b|kaan|gala|कान|गला/i, /\bent\b|otolaryng/i],
-  [/general|physician|family|\bgp\b|सामान्य/i, /general|family|internal/i],
-  [/diabet|sugar|thyroid|endocrin|मधुमेह/i, /endocrin|diabet/i],
-  [/mental|psych|anxiety|depress|stress/i, /psych/i],
-  [/physio/i, /physio/i],
-];
-
-function specialtyMatcher(input: string): (specialty: string) => boolean {
-  const wanted = input.trim().toLowerCase();
-  const hinted = SPECIALTY_HINTS.filter(([lay]) => lay.test(wanted)).map(([, formal]) => formal);
-  return (specialty: string) => {
-    const s = specialty.toLowerCase();
-    if (s.includes(wanted) || wanted.includes(s)) return true;
-    if (hinted.some((formal) => formal.test(s))) return true;
-    // "dermatologist" vs "Dermatology"
-    return wanted.length >= 5 && s.slice(0, 5) === wanted.slice(0, 5);
-  };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Directory lookups
 // ---------------------------------------------------------------------------------------------
@@ -274,12 +247,16 @@ async function resolveDoctor(
   const bySpecialty = args.specialty ? pool.filter((d) => specialtyMatcher(args.specialty!)(d.specialty)) : [];
   if (args.specialty) ctx.state.specialty = args.specialty;
 
-  const choose = (doctors: CompactDoctor[], notFound?: string): Resolved<CompactDoctor> => {
-    ctx.state.lastDoctors = doctors.slice(0, 5);
+  const choose = (
+    doctors: CompactDoctor[],
+    missing: { notFound?: string; noSpecialty?: string } = {}
+  ): Resolved<CompactDoctor> => {
+    ctx.state.lastDoctors = doctors.slice(0, 8);
     ctx.state.workflowStep = 'DISCOVERING';
+    const asked = missing.notFound ?? missing.noSpecialty;
     return {
-      view: { kind: 'CHOOSE_DOCTOR', doctors: doctors.slice(0, 4), notFound },
-      note: notFound ? `No doctor matched "${notFound}"` : `${doctors.length} doctors match`,
+      view: { kind: 'CHOOSE_DOCTOR', doctors: doctors.slice(0, 8), ...missing },
+      note: asked ? `No doctor matched "${asked}"` : `${doctors.length} doctors match`,
     };
   };
   const settle = (doctor: CompactDoctor): Resolved<CompactDoctor> => {
@@ -297,16 +274,12 @@ async function resolveDoctor(
     );
     if (named.length === 1) return settle(named[0]);
     if (named.length > 1) return choose(named);
-    return choose(bySpecialty.length > 0 ? bySpecialty : pool, args.doctorName);
+    return choose(bySpecialty.length > 0 ? bySpecialty : pool, { notFound: args.doctorName });
   }
 
   if (args.specialty) {
-    if (bySpecialty.length === 0) {
-      return {
-        view: { kind: 'NO_DOCTORS', specialty: args.specialty },
-        note: `No ${args.specialty} doctor found`,
-      };
-    }
+    // Nobody has that specialty: say so, and offer the doctors who can be seen.
+    if (bySpecialty.length === 0) return choose(pool, { noSpecialty: args.specialty });
     return bySpecialty.length === 1 ? settle(bySpecialty[0]) : choose(bySpecialty);
   }
 
@@ -644,8 +617,11 @@ async function findAndOffer(params: {
   partOfDay?: PartOfDay;
   purpose: SlotPurpose;
   additional?: boolean;
+  // The patient asked for a kind of doctor, so say who this is when offering times.
+  introduce?: boolean;
 }): Promise<ToolResult> {
   const { ctx, doctor, service, purpose } = params;
+  const doctorSpecialty = params.introduce ? doctor.specialty : undefined;
   const timezone = await doctorTimezone(doctor.id, ctx.identity.timezone);
   const moving = purpose.kind === 'RESCHEDULE';
   ctx.state.slotPurpose = purpose;
@@ -764,6 +740,7 @@ async function findAndOffer(params: {
       view: {
         kind: 'SLOTS',
         doctorName: doctor.name,
+        doctorSpecialty,
         date,
         timezone,
         times,
@@ -783,6 +760,7 @@ async function findAndOffer(params: {
     view: {
       kind: 'SLOTS',
       doctorName: doctor.name,
+      doctorSpecialty,
       date,
       timezone,
       times,
@@ -847,16 +825,17 @@ export async function resolvePatientClinic(ctx: AgentContext): Promise<{
   id: mongoose.Types.ObjectId | null;
   name: string | null;
 }> {
-  const named = async (
-    id: mongoose.Types.ObjectId | string | null | undefined
-  ): Promise<{ id: mongoose.Types.ObjectId; name: string } | null> => {
-    if (!id) return null;
-    const clinic = await Clinic.findById(id).select('name').lean();
+  // Only clinics patients are offered, so nothing they say lands on a desk that is not in use.
+  const open = await Clinic.find({ verificationStatus: 'VERIFIED' }).select('name').lean();
+  const named = (id: mongoose.Types.ObjectId | string | null | undefined) => {
+    const clinic = id ? open.find((c) => c._id.toString() === id.toString()) : undefined;
     return clinic ? { id: clinic._id, name: clinic.name } : null;
   };
   const patientId = ctx.identity.patientId;
+  const clinicId = { $in: open.map((c) => c._id) };
   const next = await Appointment.findOne({
     patientId,
+    clinicId,
     status: { $in: ACTIVE_APPOINTMENT_STATUSES },
     appointmentDate: { $gte: new Date() },
   })
@@ -865,17 +844,14 @@ export async function resolvePatientClinic(ctx: AgentContext): Promise<{
     .lean();
   const latest =
     next ??
-    (await Appointment.findOne({ patientId }).sort({ appointmentDate: -1 }).select('clinicId').lean());
-  const fromHistory = await named(latest ? latest.clinicId : null);
-  if (fromHistory) return fromHistory;
-
-  const discussed = await named(ctx.state.selectedClinic?.id ?? ctx.state.selectedDoctor?.clinicId);
-  if (discussed) return discussed;
+    (await Appointment.findOne({ patientId, clinicId }).sort({ appointmentDate: -1 }).select('clinicId').lean());
+  const known =
+    named(latest?.clinicId) ??
+    named(ctx.state.selectedClinic?.id ?? ctx.state.selectedDoctor?.clinicId);
+  if (known) return known;
 
   // A new patient with no history: only unambiguous when CareLoop serves a single clinic.
-  const verified = await Clinic.find({ verificationStatus: 'VERIFIED' }).select('name').limit(2).lean();
-  if (verified.length === 1) return { id: verified[0]._id, name: verified[0].name };
-  return { id: null, name: null };
+  return open.length === 1 ? { id: open[0]._id, name: open[0].name } : { id: null, name: null };
 }
 
 export async function logEscalation(
@@ -1195,6 +1171,7 @@ const TOOL_LIST: RegisteredTool[] = [
         partOfDay: args.partOfDay,
         purpose: { kind: 'BOOK', reason: args.reason ?? ctx.state.slotPurpose?.reason },
         additional: args.additional,
+        introduce: Boolean(args.specialty) && !args.doctorName,
       });
     },
   },
@@ -1404,15 +1381,18 @@ const TOOL_LIST: RegisteredTool[] = [
         const inClinic = bestMatches(doctors, (d) => nameScore(args.clinicName!, d.clinicName), 0.6);
         if (inClinic.length > 0) doctors = inClinic;
       }
+      let noSpecialty: string | undefined;
       if (args.specialty) {
-        doctors = doctors.filter((d) => specialtyMatcher(args.specialty!)(d.specialty));
+        const matching = doctors.filter((d) => specialtyMatcher(args.specialty!)(d.specialty));
+        if (matching.length > 0) doctors = matching;
+        else noSpecialty = args.specialty;
         ctx.state.specialty = args.specialty;
       }
       if (args.name) {
         const named = bestMatches(doctors, (d) => nameScore(args.name!, d.name), 0.6);
         if (named.length > 0) doctors = named;
       }
-      ctx.state.lastDoctors = doctors.slice(0, 5);
+      ctx.state.lastDoctors = doctors.slice(0, 8);
       ctx.state.workflowStep = 'DISCOVERING';
       if (doctors.length === 1) ctx.state.selectedDoctor = doctors[0];
       return {
@@ -1420,9 +1400,11 @@ const TOOL_LIST: RegisteredTool[] = [
         data: { count: doctors.length },
         view:
           doctors.length > 0
-            ? { kind: 'DOCTORS', doctors: doctors.slice(0, 5) }
-            : { kind: 'NO_DOCTORS', specialty: args.specialty },
-        note: `Found ${doctors.length} ${doctors.length === 1 ? 'doctor' : 'doctors'}`,
+            ? { kind: 'DOCTORS', doctors: doctors.slice(0, 8), noSpecialty }
+            : { kind: 'NO_DOCTORS' },
+        note: noSpecialty
+          ? `No doctor matched "${noSpecialty}"`
+          : `Found ${doctors.length} ${doctors.length === 1 ? 'doctor' : 'doctors'}`,
       };
     },
   },

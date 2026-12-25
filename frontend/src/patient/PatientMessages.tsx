@@ -22,10 +22,10 @@ const KIND_LABEL: Record<PatientCallHistoryItem['kind'], string> = {
 
 function Entry({ when, label, children }: { when: string; label: string; children: React.ReactNode }) {
   return (
-    <li className="grid gap-x-6 gap-y-1 border-b border-rule py-4 last:border-b-0 sm:grid-cols-[10.5rem_1fr]">
+    <li className="grid gap-x-8 gap-y-2 border-b border-rule px-5 py-5 last:border-b-0 sm:grid-cols-[12rem_1fr]">
       <div>
-        <p className="num text-sm text-ink-2">{formatDayTime(when)}</p>
-        <p className="label mt-1">{label}</p>
+        <p className="num font-semibold text-ink">{formatDayTime(when)}</p>
+        <p className="label mt-0.5">{label}</p>
       </div>
       <div className="min-w-0">{children}</div>
     </li>
@@ -67,24 +67,24 @@ export function PatientMessages() {
           { value: 'clinic', label: 'Sent by the clinic' },
           { value: 'questions', label: 'My questions', count: waitingAnswers },
           { value: 'updates', label: 'What I reported' },
-          { value: 'calls', label: 'Call history' },
+          { value: 'calls', label: 'History' },
         ]}
       />
 
       {!history || !record ? (
         <Spinner label="Opening your record" />
       ) : (
-        <div className="mt-2">
+        <div className="mt-5">
           {view === 'clinic' &&
             (history.length === 0 ? (
-              <div className="mt-6">
+              <div>
                 <EmptyState
                   title="Nothing from the clinic yet"
-                  description="Instructions, reminders and answers from your doctor are read to you on a call first, then kept here."
+                  description="Instructions, reminders and answers from your doctor are read to you over the phone first, then kept here."
                 />
               </div>
             ) : (
-              <ul>
+              <ul className="sheet">
                 {history.map((item) => (
                   <Entry
                     key={item._id}
@@ -93,7 +93,7 @@ export function PatientMessages() {
                   >
                     {item.status === 'MISSED' ? (
                       <p className="text-ink-3">
-                        CareLoop called but could not reach you. {item.clinicId?.name ?? 'The clinic'} has
+                        CareLoop phoned but could not reach you. {item.clinicId?.name ?? 'The clinic'} has
                         been told.
                       </p>
                     ) : item.kind === 'FOLLOW_UP' ? (
@@ -103,7 +103,11 @@ export function PatientMessages() {
                         ))}
                       </ul>
                     ) : (
-                      <p className={item.kind === 'APPOINTMENT_REMINDER' ? 'text-ink-2' : 'hand'}>
+                      <p
+                        className={`bubble ${
+                          item.kind === 'APPOINTMENT_REMINDER' ? 'bubble-careloop' : 'bubble-doctor'
+                        }`}
+                      >
                         {item.message}
                       </p>
                     )}
@@ -123,28 +127,28 @@ export function PatientMessages() {
 
           {view === 'questions' &&
             (record.questions.length === 0 ? (
-              <div className="mt-6">
+              <div>
                 <EmptyState
                   title="You have not asked anything yet"
-                  description="Ask CareLoop any medical question on a call. It will not answer itself: it passes the question to your doctor and reads you the reply."
+                  description="Tell the voice agent any medical question. It will not answer itself: it passes the question to your doctor, and your clinic phones you with the reply."
                 />
               </div>
             ) : (
-              <ul>
+              <ul className="sheet">
                 {record.questions.map((q) => (
                   <Entry key={q._id} when={q.createdAt} label={q.clinicId?.name ?? 'Clinic'}>
-                    <p className="text-ink">“{q.patientQuestion || q.summary}”</p>
+                    <p className="bubble bubble-patient">{q.patientQuestion || q.summary}</p>
                     {q.response ? (
-                      <div className="mt-2 border-l-2 border-pen pl-3">
-                        <p className="hand">{q.response}</p>
+                      <div className="mt-2">
+                        <p className="bubble bubble-doctor">{q.response}</p>
                         {q.respondedAt && (
-                          <p className="mt-0.5 text-xs text-ink-3">Answered {formatDayTime(q.respondedAt)}</p>
+                          <p className="mt-1 text-sm text-ink-3">Answered {formatDayTime(q.respondedAt)}</p>
                         )}
                       </div>
                     ) : (
-                      <Stamp tone="wait" className="mt-2">
-                        Waiting for the clinic
-                      </Stamp>
+                      <p className="mt-2">
+                        <Stamp tone="wait">Waiting for the clinic</Stamp>
+                      </p>
                     )}
                   </Entry>
                 ))}
@@ -153,14 +157,14 @@ export function PatientMessages() {
 
           {view === 'updates' &&
             (record.healthUpdates.length === 0 ? (
-              <div className="mt-6">
+              <div>
                 <EmptyState
                   title="No updates yet"
                   description="Tell CareLoop how you are feeling and it will write it down for your doctor, in your own words."
                 />
               </div>
             ) : (
-              <ul>
+              <ul className="sheet">
                 {record.healthUpdates.map((u) => (
                   <Entry
                     key={u._id}
@@ -177,7 +181,7 @@ export function PatientMessages() {
                         ))}
                       </dl>
                     ) : (
-                      <p className="text-ink">{u.summary}</p>
+                      <p className="bubble bubble-patient">{u.summary}</p>
                     )}
                     {u.symptoms.length > 0 && (
                       <p className="mt-1.5 text-sm text-ink-3">
@@ -191,16 +195,16 @@ export function PatientMessages() {
 
           {view === 'calls' &&
             (record.calls.length === 0 ? (
-              <div className="mt-6">
-                <EmptyState title="No calls yet" description="Each call with CareLoop is listed here with what was done on it." />
+              <div>
+                <EmptyState title="Nothing yet" description="Each time you use the voice agent, or your clinic phones you, it is listed here with what was done." />
               </div>
             ) : (
-              <ul>
+              <ul className="sheet">
                 {record.calls.map((c) => (
                   <Entry
                     key={c._id}
                     when={c.startedAt}
-                    label={`${c.direction === 'OUTBOUND' ? 'CareLoop called you' : 'You called'} · ${formatDuration(c.durationMs)}`}
+                    label={`${c.direction === 'OUTBOUND' ? 'Phone call from your clinic' : 'You used the voice agent'} · ${formatDuration(c.durationMs)}`}
                   >
                     <p className="text-ink-2">{c.summary}</p>
                   </Entry>

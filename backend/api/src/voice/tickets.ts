@@ -6,10 +6,12 @@ export interface VoiceTicketIdentity {
   name: string;
   preferredLanguage: string;
   timezone: string;
-  // Set when the patient is answering a call CareLoop placed for the clinic.
+  // BROWSER is the voice agent: the patient talks to CareLoop, and what they say reaches the clinic.
+  // PHONE is the calling agent: CareLoop rings the patient to deliver the clinic's messages.
+  // They are separate features. Neither does the other's work.
+  channel: 'BROWSER' | 'PHONE';
+  // The clinic message a phone call was placed for. Always null for the voice agent.
   outreachId: string | null;
-  // How the patient is connected. A phone call has no screen, so everything waiting is read out.
-  channel?: 'BROWSER' | 'PHONE';
 }
 
 interface StoredTicket {

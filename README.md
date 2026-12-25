@@ -7,7 +7,9 @@ follows up. Every medical decision stays with the doctor.
 
 ## What works
 
-**Patient line (browser voice)**
+CareLoop has two agents. They are separate features and do not do each other's work.
+
+**Voice agent: patient to clinic (in the app, by microphone)**
 - Live two-way voice: Deepgram speech-to-text and text-to-speech, with interruption (barge-in),
   live captions, and a worksheet showing each thing CareLoop looks up or saves.
 - Book, move and cancel appointments by voice. Details are read back and nothing is saved without a
@@ -18,16 +20,20 @@ follows up. Every medical decision stays with the doctor.
 - Emergency and urgent wording is caught by fixed rules (not the model), answered with emergency
   guidance, and raised to the clinic.
 
-**Calls placed for the clinic**
-- A clinician writes an instruction; CareLoop rings the patient, checks who has answered, reads the
-  text exactly, and asks whether it was understood. A question or confusion goes back to the queue.
+**Calling agent: clinic to patient (a real phone call, through Twilio)**
+- A clinician writes a prescription, instruction or reply and presses **Ring now**. The patient's
+  phone rings; CareLoop checks who has answered, reads the text exactly, and asks whether it was
+  understood. A question or confusion goes back to the queue, then the call ends.
+- This is the only way a clinic message reaches a patient. The voice agent never reads them out.
 - Check-in calls with the clinician's own questions; answers land on the patient's timeline.
 - Automatic reminder calls the day before a confirmed appointment.
 - Calls are only placed for purposes the patient has agreed to. Unanswered calls are marked missed.
-- **Real phone calls (optional, Twilio).** With the Twilio lines set in `.env`, a waiting clinic call
-  also rings the patient's phone and runs the same conversation over the phone line. Only numbers
-  listed in `CALL_ALLOWED_NUMBERS` are ever dialled, between 8 am and 9 pm, at most twice per
-  message. One call reads out up to three waiting messages.
+- Needs the Twilio lines in `.env`. Only numbers
+  listed in `CALL_ALLOWED_NUMBERS` are ever dialled, and a trial Twilio account also refuses any
+  number not under Verified Caller IDs in its console. **Ring now** (clinic) and **Ring my phone
+  now** (patient, under My details) dial straight away, and the screen says why if a phone cannot
+  ring. Left to itself, CareLoop rings between 8 am and 9 pm, at most twice per message, with ten
+  minutes between calls. One call reads out up to three waiting messages.
 
 **Clinic desk** — today's sheet, the response queue (reply and have it read out), calls and
 follow-ups, appointment register, patient chart with a full timeline, staff to-do list, doctors,
@@ -41,8 +47,8 @@ only if the patient has agreed; otherwise only a structured summary is kept.
 
 ## What is not built
 
-- **Patients phoning in.** CareLoop can ring a patient, but there is no number for patients to dial.
-  Inbound calls still start from the browser.
+- **Patients phoning in.** The calling agent rings patients, but there is no number for them to dial.
+  They reach the clinic through the voice agent in the app.
 - **EHR / HMS integration** (HL7/FHIR). Scheduling lives in CareLoop's own database.
 - **SMS and OTP.** Identity is the signed-in account, plus a spoken name check on clinic calls.
 - **Caregiver accounts.** Caregivers are consented contact records the clinic can see; they cannot
@@ -87,14 +93,22 @@ In development the sign-in page has one-click buttons for these. `npm run seed -
 the demo data; it only ever touches records owned by `@careloop.demo` accounts. For a real
 deployment create the first admin with `npm run create-admin` instead.
 
+Patients are only ever offered **verified** clinics, by the voice agent and on the booking page. The
+demo has two clinics, and only Sanjeevani is verified, so every visit a patient books appears at the
+clinic desk above. Sanjeevani has six doctors: general medicine, skin, children, diabetes, lungs and
+heart. The other clinic, Aarogya Heart & Diabetes Centre, waits as *Pending* in the admin office:
+verify it there to offer its doctors as well (its desk is `desk.aarogya@careloop.demo`).
+
 ### A five-minute tour
 
-1. Sign in as the patient. CareLoop is already "calling" with Dr. Mehta's check-in: answer it.
-2. Press **Call CareLoop** and say "Mujhe kal shaam Dr. Mehta se milna hai", then pick a time and
-   say yes. Try "Kya main dawai khali pet le sakti hoon?" as well.
+1. Sign in as the patient. Dr. Mehta's check-in is waiting: with phone calls set up, add your number
+   to the profile and press **Ring my phone now**, then answer it.
+2. Press **Talk to CareLoop** and say "Mujhe kal shaam Dr. Mehta se milna hai", then pick a time and
+   say yes. Or just say what it is for ("Mujhe diabetes hai", "I have a problem in my lungs") and it
+   offers the right doctor's next times. Try "Kya main dawai khali pet le sakti hoon?" as well.
 3. Sign in as clinic staff. The booking is on the register, the check-in answers are on Asha's
    chart, and her question is in the response queue. Write a reply and send it.
-4. Back as the patient, call again: CareLoop reads the doctor's reply and checks it was understood.
+4. CareLoop phones the patient with that reply, reads it out and checks it was understood.
 
 ## The language model budget
 

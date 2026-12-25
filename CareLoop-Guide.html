@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use CareLoop: a guided tour</title>
-<meta name="description" content="A click-through tour of CareLoop: answer a clinic call, book a visit by voice, reply from the clinic desk, and watch the loop close.">
+<meta name="description" content="A click-through tour of CareLoop: get a phone call from the clinic, book a visit by voice, reply from the clinic desk, and watch the loop close.">
 <style>
   :root {
     --paper: #f4f0e6; --sheet: #fcfaf5; --well: #ebe5d6;
@@ -339,13 +339,13 @@
       <button class="desk" data-jump="1">
         <span class="label">Desk one</span>
         <h3>The patient</h3>
-        <p>Calls CareLoop, answers calls from the clinic, and sees their visits and messages.</p>
+        <p>Tells the voice agent what they need, and gets the clinic’s replies as a phone call.</p>
         <span class="go">Start here</span>
       </button>
       <button class="desk" data-jump="4">
         <span class="label">Desk two</span>
         <h3>The clinic desk</h3>
-        <p>Sees today’s visits, answers patients’ questions, and sends calls through CareLoop.</p>
+        <p>Sees today’s visits, answers patients’ questions, and has the calling agent phone patients.</p>
         <span class="go">Jump to the clinic</span>
       </button>
       <button class="desk" data-jump="8">
@@ -413,9 +413,9 @@
         <details><summary>It says no sound is reaching it</summary><div class="a"><p>The wrong microphone is selected, or it is muted. Check the microphone icon in the browser’s address bar and your computer’s sound settings.</p></div></details>
         <details><summary>It keeps cutting itself off</summary><div class="a"><p>Its own voice is coming out of your speakers and back into the microphone. Put on headphones.</p></div></details>
         <details><summary>It says it cannot take new requests for a little while</summary><div class="a"><p>The language service behind it has a daily allowance, and it has run out. Saying yes or no, choosing a time it offered, and calls from the clinic still work. Free-form requests work again later in the day.</p></div></details>
-        <details><summary>The call ended suddenly</summary><div class="a"><p>Each patient can be on one call at a time. If the same patient starts a call in another tab or on another device, the first one ends. It also ends if the person running CareLoop restarts it.</p></div></details>
+        <details><summary>The call ended suddenly</summary><div class="a"><p>Each patient can have one voice agent conversation at a time. If the same patient starts another in a second tab or on another device, the first one ends. It also ends if the person running CareLoop restarts it.</p></div></details>
         <details><summary>I booked a visit but it says the clinic has not confirmed</summary><div class="a"><p>That is how it should be. A booking made by voice is a request. At the clinic desk, open <b>Appointments</b>, choose <b>Requested</b>, click <b>Review</b> and then <b>Confirm</b>.</p></div></details>
-        <details><summary>The clinic sent a call but my phone did not ring</summary><div class="a"><p>Calls always ring on the patient’s CareLoop page. Ringing a real phone is an extra that the person running CareLoop switches on, and it only dials numbers they have approved, between 8 am and 9 pm.</p></div></details>
+        <details><summary>The clinic sent a call but my phone did not ring</summary><div class="a"><p>After pressing <b>Place the call</b>, read the message on the screen: it says why. Usually the number on the patient’s profile has not been approved. The person running CareLoop has to add it to the allowed list and, on a trial Twilio account, verify it in Twilio first.</p></div></details>
         <details><summary>The clinic cannot send a patient a call</summary><div class="a"><p>The patient has not agreed to that kind of call. As the patient, open <b>My details</b> and switch it on under “What my clinic may call me about”.</p></div></details>
       </div>
       <div>
@@ -672,25 +672,21 @@ npm run dev               # the app, on http://localhost:5173</pre>
       },
     },
     {
-      desk: 'Patient', nav: 'Answer the clinic’s call', addr: 'careloop / patient / home',
-      title: 'Answer the clinic’s call',
-      task: 'Asha’s doctor has asked CareLoop to check in on her. Click <b>Answer</b>, then click each line to say it. In the real app you say these lines out loud.',
+      desk: 'Patient', nav: 'The clinic phones you', addr: 'the patient’s phone',
+      title: 'The calling agent phones the patient',
+      task: 'Asha’s doctor has asked CareLoop to check in on her, so her phone rings. Click the green button to <b>answer</b>, then click each line to say it. On a real call you say these lines out loud.',
       after: 'Asha’s answers are now on her chart at the clinic, in her own words.',
       why: ['It asks who it is speaking to before it says anything else.', 'It asks the doctor’s questions exactly as the doctor wrote them.', 'It writes down the answers and never comments on them.'],
       build(screen, ctx) {
-        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad">
-          <p class="m-label">Today</p><div class="m-h1">Namaste, Asha.</div>
-          <div class="m-sheet incoming" style="margin-top:1.3em" data-card>
-            <span class="ring">${PHONE_ICON}</span>
-            <div style="flex:1;min-width:12em"><span class="m-label" style="color:var(--leaf)">Incoming call</span><div class="m-h2">CareLoop is calling for Sanjeevani Family Clinic</div><div class="m-muted">Dr. Ananya Mehta would like to know how you are doing. It is a few short questions.</div></div>
-            <span class="m-btn" style="border-color:transparent">Not now</span><button class="m-btn primary hot" data-go>${PHONE_ICON} Answer</button>
-          </div>
-          <div data-call style="margin-top:1.3em"></div>
-        </div></div>`;
+        screen.innerHTML = `<div class="view m-pad" style="display:grid;grid-template-columns:auto 1fr;gap:2em;align-items:center;min-height:33rem" data-wrap>
+          <div class="phone ringing"><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for Sanjeevani Family Clinic</div>
+            <div class="keys"><button style="background:var(--signal)" aria-label="Decline" disabled>✕</button><button class="hot" style="background:#2f8f5f" data-go aria-label="Answer the call">${PHONE_ICON}</button></div></div>
+          <div><div class="m-h1" style="font-size:1.7em">Asha’s phone is ringing.</div><p class="m-muted" style="margin-top:.5em;max-width:26em">This is the calling agent. Anything the clinic sends to a patient arrives this way, as an ordinary phone call. No app is needed to answer it.</p></div>
+        </div>`;
         $('[data-go]', screen).onclick = () => {
-          $('[data-card]', screen).remove();
-          const holder = $('[data-call]', screen);
-          holder.innerHTML = callShell('Clinic call');
+          const holder = $('[data-wrap]', screen);
+          holder.style.cssText = ''; holder.className = 'view m-pad';
+          holder.innerHTML = callShell('Phone call');
           playCall(holder, [
             { careloop: FIRST },
             { you: 'Haan, main Asha bol rahi hoon' },
@@ -702,32 +698,32 @@ npm run dev               # the app, on http://localhost:5173</pre>
             { careloop: 'Shukriya. Kya aap doctor ko aur kuch batana chahenge?' },
             { you: 'Nahi, bas' },
             { agent: 'Follow-up agent', work: 'Saved both answers to Asha’s chart' },
-            { careloop: 'Shukriya. Maine aapke jawab Sanjeevani Family Clinic ko bhej diye hain, aur doctor unhe dekhenge.' },
+            { careloop: 'Shukriya. Maine aapke jawab Sanjeevani Family Clinic ko bhej diye hain, aur doctor unhe dekhenge. Apna dhyan rakhiye, Asha. Namaste.' },
           ], ctx.done);
         };
       },
     },
     {
-      desk: 'Patient', nav: 'Call and book a visit', addr: 'careloop / patient / home',
-      title: 'Call CareLoop and book a visit',
-      task: 'Now you call it. Click <b>Call CareLoop</b>, ask for a doctor, pick a time, and say yes.',
+      desk: 'Patient', nav: 'Talk and book a visit', addr: 'careloop / patient / home',
+      title: 'Tell the voice agent and book a visit',
+      task: 'This is the other agent, inside the app, for when the patient needs something. Click <b>Talk to CareLoop</b>, ask for a doctor, pick a time, and say yes.',
       after: 'The visit is saved as a request. The clinic still has to confirm it.',
       why: ['It only offers times that are really open. It never invents one.', 'Nothing is saved until it has read the details back and heard a yes.', 'After saving, it reads the record back from the clinic’s records before it says “done”.'],
       build(screen, ctx) {
         screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad" data-home>
           <div class="m-sheet" style="box-shadow:3px 3px 0 0 var(--rule);display:grid;grid-template-columns:1.2fr 1fr">
-            <div style="padding:1.6em 1.8em"><span class="m-label">Voice line · English · हिन्दी · Hinglish</span><div class="m-h1" style="margin-top:.4em">Just say what you need.</div><p style="font:1.2em var(--serif);color:var(--leaf);margin-top:.3em">बोलिए, हम सुन रहे हैं।</p>
+            <div style="padding:1.6em 1.8em"><span class="m-label">Voice agent · English · हिन्दी · Hinglish</span><div class="m-h1" style="margin-top:.4em">Just say what you need.</div><p style="font:1.2em var(--serif);color:var(--leaf);margin-top:.3em">बोलिए, हम सुन रहे हैं।</p>
               <p class="m-muted" style="margin-top:.8em">CareLoop books and moves appointments, notes how you are feeling for your doctor, and passes your questions to the clinic.</p>
               <button class="hot" data-go style="margin-top:1.3em;display:inline-flex;align-items:center;gap:.8em;border:0;border-radius:999px;background:var(--leaf);color:var(--sheet);padding:.45em 1.4em .45em .45em">
                 <span style="width:3em;height:3em;border-radius:50%;background:var(--sheet);color:var(--leaf);display:grid;place-items:center">${PHONE_ICON}</span>
-                <span style="text-align:left;line-height:1.2"><b style="font-size:1.1em">Call CareLoop</b><br><span style="opacity:.8">कॉल शुरू करें</span></span></button>
+                <span style="text-align:left;line-height:1.2"><b style="font-size:1.1em">Talk to CareLoop</b><br><span style="opacity:.8">बात शुरू करें</span></span></button>
             </div>
             <div style="padding:1.6em 1.8em;border-left:1px solid var(--rule);background:rgba(235,229,214,.45)"><span class="m-label">You can say</span>
               <p style="font:1.05em var(--serif);margin-top:.7em">“Mujhe kal shaam Dr. Mehta se milna hai.”</p><p style="font:1.05em var(--serif);margin-top:.7em;padding-top:.7em;border-top:1px solid var(--rule)">“When is my next appointment?”</p><p style="font:1.05em var(--serif);margin-top:.7em;padding-top:.7em;border-top:1px solid var(--rule)">“मुझे दो दिन से खाँसी है।”</p></div>
           </div></div></div>`;
         $('[data-go]', screen).onclick = () => {
           const home = $('[data-home]', screen);
-          home.innerHTML = callShell('On call');
+          home.innerHTML = callShell('Voice agent');
           playCall(home, [
             { careloop: 'Namaste Asha, main CareLoop bol rahi hoon. Bataiye, main aapki kya madad kar sakti hoon?' },
             { you: 'Mujhe kal shaam Dr. Mehta se milna hai' },
@@ -753,7 +749,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       after: 'The question is in the clinic’s queue and the cough is on Asha’s chart.',
       why: ['It will not answer a medical question, name a medicine, or judge a symptom.', 'Questions go to the clinic’s response queue. What you report goes on your chart.', 'If you mention something like chest pain or trouble breathing, it tells you to call emergency services and alerts the clinic.'],
       build(screen, ctx) {
-        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad" data-home>${callShell('On call')}</div></div>`;
+        screen.innerHTML = `<div class="view">${patientNav('Home')}<div class="m-pad" data-home>${callShell('Voice agent')}</div></div>`;
         const home = $('[data-home]', screen);
         $('[data-talk]', home).appendChild(el('<div class="line own"><span class="m-label who">CareLoop</span><p>Ho gaya. Aapka request kal 5:30 PM ke liye save ho gaya hai.</p></div>'));
         playCall(home, [
@@ -834,7 +830,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
     {
       desk: 'Patient', nav: 'The loop closes', addr: 'the patient’s phone',
       title: 'The loop closes',
-      task: 'The call rings on Asha’s CareLoop page, and on her real phone if the clinic has phone calling switched on. Click the green button to <b>answer</b>. At the end, choose how Asha replies.',
+      task: 'The calling agent rings Asha’s phone with the doctor’s reply. Click the green button to <b>answer</b>. At the end, choose how Asha replies.',
       after: 'Either way, the clinic can see what happened. That is the loop.',
       why: ['It checks who answered before it reads anything.', 'It reads the doctor’s words exactly, then asks whether they were understood.', 'If the patient has a question, CareLoop does not answer it. It goes back to the clinic’s queue.'],
       build(screen, ctx) {
@@ -846,7 +842,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
         $('[data-go]', screen).onclick = () => {
           const wrap = $('[data-wrap]', screen);
           wrap.style.cssText = ''; wrap.className = 'view m-pad';
-          wrap.innerHTML = callShell('Clinic call');
+          wrap.innerHTML = callShell('Phone call');
           let outcome = '';
           playCall(wrap, [
             { careloop: FIRST },
@@ -856,7 +852,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
             { you: [
               { text: 'Samajh gayi', then: [
                 { agent: 'Follow-up agent', work: 'Marked as heard and understood' },
-                { careloop: 'Shukriya. Maine Sanjeevani Family Clinic ko bata diya hai ki aapko sandesh mil gaya.' },
+                { careloop: 'Shukriya. Maine Sanjeevani Family Clinic ko bata diya hai ki aapko sandesh mil gaya. Apna dhyan rakhiye, Asha. Namaste.' },
                 { work: 'The clinic now sees: Heard and understood', verified: true },
               ] },
               { text: 'Lekin kitne din tak leni hai?', then: [
@@ -873,7 +869,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       desk: 'Clinic desk', nav: 'The patient’s chart', addr: 'careloop / clinic / patients / asha verma',
       title: 'Everything on one chart',
       task: 'At the clinic desk, open <b>Patients</b> and click a name. Every call, answer, question and visit is on one timeline. Click <b>Send a message</b> to see how the clinic sends its own.',
-      after: 'That is how every clinic call starts: a message to read out, or a few check-in questions.',
+      after: 'The calling agent delivers it by phone: a message to read out, or a few check-in questions.',
       why: ['“Read out a message” delivers your exact words and checks they were understood.', '“Check in on a patient” asks your questions and puts the answers on the chart.', 'CareLoop only places calls the patient has agreed to under My details.'],
       build(screen, ctx) {
         screen.innerHTML = `<div class="view m-console">${spine('Patients', { queue: 0 })}

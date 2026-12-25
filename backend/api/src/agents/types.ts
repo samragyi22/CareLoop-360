@@ -120,6 +120,8 @@ export type ReplyView =
   | {
       kind: 'SLOTS';
       doctorName: string;
+      // Said along with the name when the doctor was found from what the patient needs, not by name.
+      doctorSpecialty?: string;
       date: string;
       timezone: string;
       times: string[];
@@ -136,11 +138,13 @@ export type ReplyView =
       nextTimes?: string[];
       moving: boolean;
     }
-  | { kind: 'CHOOSE_DOCTOR'; doctors: CompactDoctor[]; notFound?: string }
-  | { kind: 'NO_DOCTORS'; specialty?: string }
+  // `noSpecialty` is the kind of doctor asked for when nobody here is one: the doctors listed are
+  // then simply everyone who is available.
+  | { kind: 'CHOOSE_DOCTOR'; doctors: CompactDoctor[]; notFound?: string; noSpecialty?: string }
+  | { kind: 'NO_DOCTORS' }
   | { kind: 'CHOOSE_SERVICE'; doctorName: string; services: string[] }
   | { kind: 'EXISTING_APPOINTMENT'; appointment: CompactAppointment }
-  | { kind: 'DOCTORS'; doctors: CompactDoctor[] }
+  | { kind: 'DOCTORS'; doctors: CompactDoctor[]; noSpecialty?: string }
   | { kind: 'CLINICS'; clinics: CompactClinic[] }
   | {
       kind: 'CLINIC_INFO';

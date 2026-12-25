@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CareAnalyticsPanel } from '../components/CareAnalyticsPanel';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { PageHeader, Sheet, Spinner, Tally } from '../components/ui';
+import { PageHeader, Sheet, Spinner, Tally, TallyRow } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
 import { fetchAdminOverview, type AdminOverviewData } from '../services/admin.service';
 import { fetchAdminAnalytics } from '../services/care.service';
@@ -62,11 +62,10 @@ export function AdminHome() {
         <Spinner label="Adding up" />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-4">
+          <TallyRow className="grid-cols-2 lg:grid-cols-4">
             <Tally
               label="Clinics"
               value={data.counts.clinics}
-              tone={data.counts.pendingClinics > 0 ? 'alert' : 'plain'}
               note={
                 data.counts.pendingClinics > 0 ? (
                   <Link to="/admin/clinics" className="link">
@@ -88,7 +87,7 @@ export function AdminHome() {
               value={data.counts.appointments}
               note={`${data.counts.pendingAppointments} waiting for a clinic to confirm`}
             />
-          </div>
+          </TallyRow>
 
           <CareAnalyticsPanel title="CareLoop across all clinics" load={fetchAdminAnalytics} />
 

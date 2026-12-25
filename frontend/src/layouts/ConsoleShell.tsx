@@ -1,6 +1,6 @@
-// The frame around the clinic desk and the admin office: a dark spine like the cloth binding of a
-// register, with the current section cut through to the page as an index tab.
-import { LogOut, Menu, X } from 'lucide-react';
+// The frame around the clinic desk and the admin office: a solid panel of colour down the left
+// (cobalt for a clinic, ink for the admin office), with the current section picked out in white.
+import { LogOut, Menu, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 export interface ShellLink {
   to: string;
   label: string;
+  icon: LucideIcon;
   end?: boolean;
   count?: number;
   urgent?: boolean;
@@ -18,6 +19,13 @@ export interface ShellSection {
   heading?: string;
   links: ShellLink[];
 }
+
+type ShellTone = 'clinic' | 'admin';
+
+const PANEL: Record<ShellTone, string> = {
+  clinic: 'bg-brand',
+  admin: 'bg-ink',
+};
 
 function Spine({
   subtitle,
@@ -30,20 +38,20 @@ function Spine({
   subtitle: string;
   context?: ReactNode;
   sections: ShellSection[];
-  tone: 'clinic' | 'admin';
+  tone: ShellTone;
   onNavigate?: () => void;
   footer: ReactNode;
 }) {
   return (
-    <div className={`flex h-full flex-col text-paper ${tone === 'admin' ? 'bg-ink' : 'bg-spine'}`}>
-      <div className="px-5 pb-4 pt-5">
-        <BrandLogo subtitle={subtitle} onDark />
-        {context && <div className="mt-4 border-t border-paper/15 pt-3 text-sm text-paper/80">{context}</div>}
+    <div className={`on-brand flex h-full flex-col text-white ${PANEL[tone]}`}>
+      <div className="px-5 pb-5 pt-6">
+        <BrandLogo subtitle={subtitle} onPanel />
+        {context && <p className="mt-5 font-semibold leading-snug text-white">{context}</p>}
       </div>
-      <nav className="flex-1 overflow-y-auto pb-4 pl-3">
+      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
         {sections.map((section, index) => (
-          <div key={section.heading ?? index} className={index > 0 ? 'mt-5' : ''}>
-            {section.heading && <p className="label mb-1.5 pl-3 !text-paper/45">{section.heading}</p>}
+          <div key={section.heading ?? index} className={index > 0 ? 'mt-7' : ''}>
+            {section.heading && <p className="label mb-1.5 px-3 text-white/70">{section.heading}</p>}
             {section.links.map((link) => (
               <NavLink
                 key={link.to}
@@ -51,24 +59,29 @@ function Spine({
                 end={link.end}
                 onClick={onNavigate}
                 className={({ isActive }) =>
-                  `flex items-center justify-between rounded-l-[3px] py-2 pl-3 pr-4 text-[0.97rem] transition-colors ${
+                  `mb-0.5 flex items-center gap-3 rounded-control px-3 py-2.5 leading-tight transition-colors ${
                     isActive
-                      ? 'bg-paper font-semibold text-ink'
-                      : 'text-paper/75 hover:bg-paper/10 hover:text-paper'
+                      ? 'bg-white font-semibold text-ink'
+                      : 'font-medium text-white/85 hover:bg-white/12 hover:text-white'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <span>{link.label}</span>
+                    <link.icon
+                      className={`h-5 w-5 shrink-0 ${isActive ? 'text-brand' : ''}`}
+                      strokeWidth={isActive ? 2.3 : 2}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">{link.label}</span>
                     {link.count !== undefined && link.count > 0 && (
                       <span
-                        className={`num rounded-[2px] px-1.5 text-xs leading-5 ${
+                        className={`num -my-1 min-w-6 rounded-full px-1.5 text-center text-sm font-semibold leading-6 ${
                           link.urgent
-                            ? 'bg-signal text-sheet'
+                            ? 'bg-patient text-ink'
                             : isActive
-                              ? 'bg-ink text-paper'
-                              : 'bg-paper/20 text-paper'
+                              ? 'bg-well text-ink-2'
+                              : 'bg-white/18 text-white'
                         }`}
                       >
                         {link.count}
@@ -81,7 +94,7 @@ function Spine({
           </div>
         ))}
       </nav>
-      <div className="border-t border-paper/15 px-5 py-4">{footer}</div>
+      <div className="px-5 pb-5 pt-4">{footer}</div>
     </div>
   );
 }
@@ -95,7 +108,7 @@ export function ConsoleShell({
   subtitle: string;
   context?: ReactNode;
   sections: ShellSection[];
-  tone: 'clinic' | 'admin';
+  tone: ShellTone;
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -109,13 +122,13 @@ export function ConsoleShell({
   const footer = (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate text-[0.95rem] text-paper">{user?.name}</p>
-        <p className="label !text-paper/50">{tone === 'admin' ? 'Administrator' : 'Clinic staff'}</p>
+        <p className="truncate font-semibold leading-tight text-white">{user?.name}</p>
+        <p className="label mt-0.5 text-white/70">{tone === 'admin' ? 'Administrator' : 'Clinic staff'}</p>
       </div>
       <button
         type="button"
         onClick={signOut}
-        className="flex items-center gap-1.5 rounded-[3px] px-2 py-1.5 text-sm text-paper/75 hover:bg-paper/10 hover:text-paper"
+        className="-mr-2 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-[0.95rem] text-white/85 transition-colors hover:bg-white/12 hover:text-white"
       >
         <LogOut className="h-4 w-4" aria-hidden="true" />
         Sign out
@@ -124,31 +137,29 @@ export function ConsoleShell({
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[16.5rem_1fr]">
       <aside className="sticky top-0 hidden h-screen md:block">
         <Spine subtitle={subtitle} context={context} sections={sections} tone={tone} footer={footer} />
       </aside>
 
       <header
-        className={`sticky top-0 z-30 flex h-14 items-center justify-between px-4 text-paper md:hidden ${
-          tone === 'admin' ? 'bg-ink' : 'bg-spine'
-        }`}
+        className={`on-brand sticky top-0 z-30 flex h-16 items-center justify-between px-4 text-white md:hidden ${PANEL[tone]}`}
       >
-        <BrandLogo onDark />
+        <BrandLogo onPanel />
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
           aria-label="Open menu"
-          className="rounded-[3px] p-2 hover:bg-paper/10"
+          className="rounded-full p-2.5 hover:bg-white/12"
         >
-          <Menu className="h-5 w-5" />
+          <Menu className="h-6 w-6" />
         </button>
       </header>
 
       {menuOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-ink/50" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-          <div className="absolute inset-y-0 left-0 w-64 animate-rise">
+          <div className="absolute inset-0 bg-ink/55" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+          <div className="on-brand absolute inset-y-0 left-0 w-72 animate-rise">
             <Spine
               subtitle={subtitle}
               context={context}
@@ -161,7 +172,7 @@ export function ConsoleShell({
               type="button"
               onClick={() => setMenuOpen(false)}
               aria-label="Close menu"
-              className="absolute right-2 top-3 rounded-[3px] p-2 text-paper hover:bg-paper/10"
+              className="absolute right-3 top-5 rounded-full p-2 text-white hover:bg-white/12"
             >
               <X className="h-5 w-5" />
             </button>
@@ -169,8 +180,8 @@ export function ConsoleShell({
         </div>
       )}
 
-      <main className="min-w-0 px-4 py-7 sm:px-8 lg:px-10">
-        <div className="mx-auto max-w-[70rem]">
+      <main className="min-w-0 px-4 py-8 sm:px-8 lg:px-10 lg:py-10">
+        <div className="mx-auto max-w-[72rem]">
           <Outlet />
         </div>
       </main>

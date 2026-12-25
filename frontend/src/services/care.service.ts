@@ -1,5 +1,6 @@
 // Everything between the clinic and the patient that is not an appointment: the response queue,
 // calls CareLoop places for the clinic, the patient chart, staff tasks and the figures.
+import type { PhoneRing } from '../utils/phoneRing';
 import { api } from './api';
 import type { ConsentRecord, DoctorRecord, PaginatedResult, PatientProfileRecord } from './types';
 
@@ -208,11 +209,11 @@ export async function respondToQueueItem(
   escalationId: string,
   payload: { response: string; doctorId?: string; deliverByCall: boolean }
 ) {
-  const { data } = await api.post<Envelope<{ escalation: QueueItem }>>(
+  const { data } = await api.post<Envelope<{ escalation: QueueItem; phone: PhoneRing | null }>>(
     `/clinic/me/escalations/${escalationId}/respond`,
     payload
   );
-  return data.data.escalation;
+  return data.data;
 }
 
 export async function fetchClinicCalls(params: {
@@ -235,8 +236,12 @@ export async function placeCall(payload: {
   scheduledFor?: string;
   shareWithCaregiver?: boolean;
 }) {
-  const { data } = await api.post<Envelope<{ outreach: OutreachRecord }>>('/clinic/me/outreach', payload);
-  return data.data.outreach;
+  // `phone` is null when the call is set for later.
+  const { data } = await api.post<Envelope<{ outreach: OutreachRecord; phone: PhoneRing | null }>>(
+    '/clinic/me/outreach',
+    payload
+  );
+  return data.data;
 }
 
 export async function cancelCall(outreachId: string) {
@@ -244,7 +249,13 @@ export async function cancelCall(outreachId: string) {
 }
 
 export async function retryCall(outreachId: string) {
-  await api.post(`/clinic/me/outreach/${outreachId}/retry`);
+  const { data } = await api.post<Envelope<{ phone: PhoneRing }>>(`/clinic/me/outreach/${outreachId}/retry`);
+  return data.data.phone;
+}
+
+export async function ringNow(outreachId: string) {
+  const { data } = await api.post<Envelope<{ phone: PhoneRing }>>(`/clinic/me/outreach/${outreachId}/ring`);
+  return data.data.phone;
 }
 
 export async function fetchPatientChart(patientId: string) {
@@ -305,15 +316,6 @@ export async function fetchClinicDoctorOptions() {
 
 // --- Patient ---
 
-export interface RingingCall {
-  _id: string;
-  kind: OutreachKind;
-  category: OutreachCategory;
-  scheduledFor: string;
-  clinicId: { _id: string; name: string } | null;
-  doctorId: { _id: string; name: string } | null;
-}
-
 export interface PatientCallHistoryItem {
   _id: string;
   kind: OutreachKind;
@@ -330,14 +332,15 @@ export interface PatientCallHistoryItem {
 }
 
 export async function fetchMyClinicCalls() {
-  const { data } = await api.get<Envelope<{ ringing: RingingCall[]; history: PatientCallHistoryItem[] }>>(
+  const { data } = await api.get<Envelope<{ waiting: number; history: PatientCallHistoryItem[] }>>(
     '/patient/me/outreach'
   );
   return data.data;
 }
 
-export async function declineClinicCall(outreachId: string) {
-  await api.post(`/patient/me/outreach/${outreachId}/decline`);
+export async function ringMyPhone() {
+  const { data } = await api.post<Envelope<{ phone: PhoneRing }>>('/patient/me/ring-my-phone');
+  return data.data.phone;
 }
 
 export interface PatientCareRecord {

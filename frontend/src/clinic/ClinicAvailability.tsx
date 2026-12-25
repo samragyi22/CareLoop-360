@@ -79,12 +79,16 @@ function SessionChip({
   const day = DAY_LABELS[session.dayOfWeek];
   return (
     <li
-      className={`inline-flex items-stretch rounded-[3px] border bg-sheet ${
-        session.active ? 'border-rule-2' : 'border-dashed border-rule-2'
+      className={`inline-flex items-stretch overflow-hidden rounded-control ${
+        session.active ? 'bg-brand-wash' : 'bg-well'
       }`}
     >
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 pl-2.5 pr-2">
-        <span className={`num whitespace-nowrap text-[0.9rem] ${session.active ? 'text-ink' : 'text-ink-3 line-through'}`}>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-2 pl-3 pr-2.5">
+        <span
+          className={`num whitespace-nowrap font-semibold ${
+            session.active ? 'text-brand-deep' : 'text-ink-3 line-through'
+          }`}
+        >
           {range}
         </span>
         {showInterval && (
@@ -93,12 +97,12 @@ function SessionChip({
         {showZone && <span className="label">{zoneName(session.timezone, 'short')}</span>}
         {!session.active && <Stamp tone="mute">Paused</Stamp>}
       </span>
-      <span className="flex items-center border-l border-rule">
+      <span className="flex items-center">
         <button
           type="button"
           onClick={onEdit}
           aria-label={`Edit ${day} ${range}`}
-          className="h-full px-2 text-[0.84rem] font-medium text-ink-2 hover:bg-well hover:text-ink"
+          className="h-full px-2 text-[0.9rem] font-semibold text-ink-2 transition-colors hover:text-brand"
         >
           Edit
         </button>
@@ -107,9 +111,9 @@ function SessionChip({
           onClick={onRemove}
           aria-label={`Remove ${day} ${range}`}
           title="Remove"
-          className="h-full border-l border-rule px-1.5 text-ink-3 hover:bg-signal-wash hover:text-signal-deep"
+          className="h-full pl-1 pr-2.5 text-ink-3 transition-colors hover:text-signal-deep"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </span>
     </li>
@@ -389,7 +393,7 @@ export function ClinicAvailability() {
                             <dt className="label sm:pt-[0.6rem]">{DAY_LABELS[day]}</dt>
                             <dd className="min-w-0">
                               {sessions.length === 0 ? (
-                                <p className="py-1 text-ink-3 sm:py-[0.3rem]">
+                                <p className="py-1 text-ink-3 sm:py-[0.45rem]">
                                   Not in.{' '}
                                   <button
                                     type="button"

@@ -139,16 +139,16 @@ export function ClinicDoctors() {
                 <tbody>
                   {items.map((doc) => (
                     <tr key={doc._id}>
-                      <td className={`whitespace-nowrap align-middle font-semibold ${doc.active ? 'text-ink' : 'text-ink-3'}`}>
+                      <td className={`whitespace-nowrap font-semibold ${doc.active ? 'text-ink' : 'text-ink-3'}`}>
                         {doc.name}
                       </td>
-                      <td className={`whitespace-nowrap align-middle ${doc.active ? 'text-ink-2' : 'text-ink-3'}`}>
+                      <td className={`whitespace-nowrap ${doc.active ? 'text-ink-2' : 'text-ink-3'}`}>
                         {doc.specialty}
                       </td>
-                      <td className="align-middle">
+                      <td>
                         {doc.active ? <Stamp tone="good">Open</Stamp> : <Stamp tone="mute">Closed</Stamp>}
                       </td>
-                      <td className="align-middle">
+                      <td>
                         <div className="flex justify-end gap-2">
                           <Button small onClick={() => openEdit(doc)}>
                             Edit
@@ -180,7 +180,7 @@ export function ClinicDoctors() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && <ErrorBanner message={formError} />}
-          <Field label="Name" hint="As patients know them, for example Dr. Meera Iyer.">
+          <Field label="Name" hint="As patients know them, for example Dr. Ananya Mehta.">
             <Input
               required
               minLength={2}

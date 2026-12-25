@@ -1,6 +1,6 @@
-// Rings the patient's real phone for calls the clinic has waiting, through Twilio. The phone call
-// is joined to the same CareLoop session a browser call uses, so everything said and done on it is
-// identical. CareLoop dials only numbers on CALL_ALLOWED_NUMBERS.
+// The calling agent's telephone. Rings the patient's real phone, through Twilio, to deliver messages
+// the clinic has waiting. It is the only way those messages reach the patient. CareLoop dials only
+// numbers on CALL_ALLOWED_NUMBERS.
 import crypto from 'crypto';
 import { env, normalizePhone } from '../config/env';
 import { Outreach, type OutreachAttemptOutcome } from '../models/Outreach';
@@ -16,9 +16,12 @@ const MAX_PHONE_ATTEMPTS = 2;
 const RETRY_GAP_MS = 15 * 60_000;
 // One call reads out at most this many messages (the same limit the call script uses).
 const MESSAGES_PER_CALL = 3;
-// However much is waiting, the same phone is not rung again sooner than this.
+// However much is waiting, CareLoop does not ring the same phone again by itself sooner than this.
+// A person pressing "ring now" is not held back by it.
 const PATIENT_REST_MS = 10 * 60_000;
 const RING_SECONDS = 30;
+// How long a placed call counts as ringing if Twilio never reports back.
+const RINGING_MS = (RING_SECONDS + 15) * 1000;
 // The token must outlive the ringing, the pick-up, and any trial announcement before the stream.
 const PHONE_TICKET_TTL_MS = 3 * 60_000;
 // Nobody wants the clinic's assistant ringing at night. Used unless the patient set their own hours.
@@ -70,7 +73,10 @@ async function twilioCreateCall(form: Record<string, string>): Promise<{ sid: st
   );
   const json = (await response.json().catch(() => ({}))) as { sid?: string; message?: string; code?: number };
   if (!response.ok || !json.sid) {
-    throw new Error(`Twilio refused the call (${response.status}${json.code ? `, code ${json.code}` : ''}): ${json.message ?? 'no reason given'}`);
+    throw Object.assign(
+      new Error(`Twilio refused the call (${response.status}${json.code ? `, code ${json.code}` : ''}): ${json.message ?? 'no reason given'}`),
+      { twilioCode: json.code }
+    );
   }
   return { sid: json.sid };
 }
@@ -92,43 +98,93 @@ function ringableFilter(now: Date): Record<string, unknown> {
   };
 }
 
-const dialing = new Set<string>();
+// What happened when a phone was asked to ring, so whoever pressed the button can be told.
+export type PhoneRingState =
+  | 'RINGING'
+  | 'ALREADY_RINGING'
+  | 'ON_A_CALL'
+  | 'NOT_SET_UP'
+  | 'NO_NUMBER'
+  | 'NUMBER_NOT_ALLOWED'
+  | 'CALLS_SWITCHED_OFF'
+  | 'OUTSIDE_HOURS'
+  | 'RESTING'
+  | 'NOTHING_WAITING'
+  | 'REFUSED';
 
-async function ringPatient(patientId: string, now: Date): Promise<boolean> {
-  if (dialing.has(patientId) || isOnACall(patientId)) return false;
+export interface PhoneRing {
+  state: PhoneRingState;
+  twilioCode?: number;
+}
+
+interface RingOptions {
+  // Someone pressed a button to ring now: the rest period and the limit on tries do not apply.
+  requested?: boolean;
+  // The message they asked for. It is read out first.
+  firstOutreachId?: string;
+  // The patient asked to be rung themselves, so any hour is fine.
+  byPatient?: boolean;
+}
+
+const dialing = new Set<string>();
+const ringing = new Map<string, { callSid: string; until: number }>();
+
+function isRinging(patientId: string, now: Date): boolean {
+  const entry = ringing.get(patientId);
+  if (!entry) return false;
+  if (entry.until > now.getTime()) return true;
+  ringing.delete(patientId);
+  return false;
+}
+
+async function ringPatient(patientId: string, now: Date, options: RingOptions = {}): Promise<PhoneRing> {
+  if (!env.phone.ready) return { state: 'NOT_SET_UP' };
+  if (isOnACall(patientId)) return { state: 'ON_A_CALL' };
+  if (dialing.has(patientId) || isRinging(patientId, now)) return { state: 'ALREADY_RINGING' };
   dialing.add(patientId);
   try {
     const patient = await Patient.findById(patientId).populate('userId', 'name phone status').lean();
     const user = patient?.userId as unknown as { _id: unknown; name: string; phone: string | null; status: string } | null;
-    if (!patient || !user || user.status !== 'ACTIVE') return false;
+    if (!patient || !user || user.status !== 'ACTIVE') return { state: 'CALLS_SWITCHED_OFF' };
 
     const to = normalizePhone(user.phone);
+    if (!to) return { state: 'NO_NUMBER' };
     // The allow-list is the safety catch: demo patients carry made-up numbers that may be real.
-    if (!to || !env.phone.allowedNumbers.includes(to)) return false;
-    if (patient.communicationPreferences?.voiceCalls === false) return false;
-    if (!withinCallingHours(patient.timezone, patient.communicationPreferences?.preferredCallWindow)) return false;
-
-    const rungRecently = await Outreach.exists({
-      patientId,
-      lastPhoneAttemptAt: { $gt: new Date(now.getTime() - PATIENT_REST_MS) },
-    });
-    if (rungRecently) return false;
+    if (!env.phone.allowedNumbers.includes(to)) return { state: 'NUMBER_NOT_ALLOWED' };
+    if (!options.byPatient) {
+      if (patient.communicationPreferences?.voiceCalls === false) return { state: 'CALLS_SWITCHED_OFF' };
+      if (!withinCallingHours(patient.timezone, patient.communicationPreferences?.preferredCallWindow)) {
+        return { state: 'OUTSIDE_HOURS' };
+      }
+    }
+    if (!options.requested) {
+      const rungRecently = await Outreach.exists({
+        patientId,
+        lastPhoneAttemptAt: { $gt: new Date(now.getTime() - PATIENT_REST_MS) },
+      });
+      if (rungRecently) return { state: 'RESTING' };
+    }
 
     // Only the messages this call will actually read are counted as tried.
-    const waiting = await Outreach.find({ patientId, ...ringableFilter(now) })
+    const waitingFilter = options.requested ? { status: 'DUE' } : ringableFilter(now);
+    const first = options.firstOutreachId
+      ? await Outreach.findOne({ _id: options.firstOutreachId, patientId, status: 'DUE' }).select('_id').lean()
+      : null;
+    if (options.firstOutreachId && !first) return { state: 'NOTHING_WAITING' };
+    const others = await Outreach.find({ patientId, ...waitingFilter, ...(first ? { _id: { $ne: first._id } } : {}) })
       .sort({ scheduledFor: 1 })
-      .limit(MESSAGES_PER_CALL)
+      .limit(MESSAGES_PER_CALL - (first ? 1 : 0))
       .select('_id')
       .lean();
-    if (waiting.length === 0) return false;
-    const ids = waiting.map((w) => w._id);
+    const ids = [...(first ? [first] : []), ...others].map((w) => w._id);
+    if (ids.length === 0) return { state: 'NOTHING_WAITING' };
 
     // Claim them first. If two triggers race, only one finds anything left to claim.
     const claimed = await Outreach.updateMany(
-      { _id: { $in: ids }, ...ringableFilter(now) },
+      { _id: { $in: ids }, ...waitingFilter },
       { $inc: { phoneAttempts: 1 }, $set: { lastPhoneAttemptAt: now } }
     );
-    if (claimed.modifiedCount === 0) return false;
+    if (claimed.modifiedCount === 0) return { state: 'NOTHING_WAITING' };
 
     const { ticket } = issueVoiceTicket(
       {
@@ -156,15 +212,21 @@ async function ringPatient(patientId: string, now: Date): Promise<boolean> {
         StatusCallback: `${env.phone.publicBaseUrl}${STATUS_PATH}`,
         StatusCallbackMethod: 'POST',
       });
+      ringing.set(patientId, { callSid: call.sid, until: Date.now() + RINGING_MS });
       await Outreach.updateMany({ _id: { $in: ids } }, { $set: { lastCallSid: call.sid } });
       await recordAuditLog({
         action: 'OUTREACH_PHONE_DIALED',
         resourceType: 'OUTREACH',
         resourceId: ids[0].toString(),
-        metadata: { patientId, messagesWaiting: ids.length, callSid: call.sid },
+        metadata: {
+          patientId,
+          messagesWaiting: ids.length,
+          callSid: call.sid,
+          askedFor: options.byPatient ? 'patient' : options.requested ? 'clinic' : 'schedule',
+        },
       });
       logger.info('Phone call placed', { patientId, messagesWaiting: ids.length, callSid: call.sid });
-      return true;
+      return { state: 'RINGING' };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'unknown';
       logger.warn('Phone call could not be placed', { patientId, message });
@@ -172,24 +234,33 @@ async function ringPatient(patientId: string, now: Date): Promise<boolean> {
         { _id: { $in: ids } },
         { $push: { attempts: { at: now, outcome: 'FAILED', voiceSessionId: null } } }
       );
-      return false;
+      return { state: 'REFUSED', twilioCode: (err as { twilioCode?: number }).twilioCode };
     }
   } finally {
     dialing.delete(patientId);
   }
 }
 
-// Rings every patient who has something waiting and may be phoned. Safe to call often: each
-// message is rung at most twice, at least fifteen minutes apart.
-export async function placeDueCalls(onlyPatientId?: string): Promise<number> {
+// The clinic pressed a button to deliver this message now.
+export function ringForMessage(patientId: string, outreachId: string): Promise<PhoneRing> {
+  return ringPatient(patientId, new Date(), { requested: true, firstOutreachId: outreachId });
+}
+
+// The patient asked CareLoop to ring their own phone and read what the clinic has waiting.
+export function ringOwnPhone(patientId: string): Promise<PhoneRing> {
+  return ringPatient(patientId, new Date(), { requested: true, byPatient: true });
+}
+
+// Rings every patient who has something waiting and may be phoned. Safe to call often: left to
+// itself, CareLoop rings each message at most twice, at least fifteen minutes apart.
+export async function placeDueCalls(): Promise<number> {
   if (!env.phone.ready) return 0;
   const now = new Date();
   try {
-    const filter = { ...ringableFilter(now), ...(onlyPatientId ? { patientId: onlyPatientId } : {}) };
-    const patientIds = (await Outreach.distinct('patientId', filter)).map(String);
+    const patientIds = (await Outreach.distinct('patientId', ringableFilter(now))).map(String);
     let placed = 0;
     for (const patientId of patientIds.slice(0, 20)) {
-      if (await ringPatient(patientId, now)) placed += 1;
+      if ((await ringPatient(patientId, now)).state === 'RINGING') placed += 1;
     }
     return placed;
   } catch (err) {
@@ -223,6 +294,9 @@ const UNANSWERED: Record<string, OutreachAttemptOutcome> = {
 // The end of a phone call as Twilio saw it. An answered call is recorded by the session itself;
 // this notes the ones that never connected so the clinic can see the phone was tried.
 export async function recordCallEnded(callSid: string, callStatus: string): Promise<void> {
+  for (const [patientId, entry] of ringing) {
+    if (entry.callSid === callSid) ringing.delete(patientId);
+  }
   const outcome = UNANSWERED[callStatus];
   if (!outcome) return;
   const result = await Outreach.updateMany(

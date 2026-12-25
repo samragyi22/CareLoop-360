@@ -11,7 +11,7 @@ export function Pagination({
   if (pagination.totalPages <= 1 && pagination.total <= pagination.limit) return null;
 
   return (
-    <div className="flex items-center justify-between border-t border-rule px-5 py-3 text-sm text-ink-3">
+    <div className="flex items-center justify-between border-t border-rule px-5 py-3 text-[0.95rem] text-ink-3">
       <span>
         Page <span className="num text-ink">{pagination.page}</span> of{' '}
         <span className="num text-ink">{pagination.totalPages}</span>

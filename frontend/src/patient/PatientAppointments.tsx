@@ -215,7 +215,7 @@ export function PatientAppointments() {
             {scope === 'upcoming' ? (
               <EmptyState
                 title="Nothing booked"
-                description="You have no visits coming up. Book one here, or call CareLoop from your home page and say who you would like to see."
+                description="You have no visits coming up. Book one here, or tell the voice agent on your home page who you would like to see."
                 action={
                   <Link to="/patient/book" className="btn btn-line">
                     Book a visit
@@ -294,8 +294,8 @@ export function PatientAppointments() {
           </div>
 
           <aside className="max-w-[26rem]">
-            <p className="label mb-3">What the stamps mean</p>
-            <dl className="space-y-3.5">
+            <h2 className="title mb-4 text-[1.2rem] text-ink">What each status means</h2>
+            <dl className="space-y-4">
               {STAMP_KEY[scope].map(({ status, meaning }) => (
                 <div key={status}>
                   <dt>
@@ -369,7 +369,7 @@ export function PatientAppointments() {
               />
             )}
 
-            <p className="mt-6 border-t border-dashed border-rule-2 pt-3 text-sm text-ink-3">
+            <p className="mt-6 border-t border-rule pt-4 text-ink-2">
               {selectedSlot ? (
                 <>
                   Your visit will move to{' '}

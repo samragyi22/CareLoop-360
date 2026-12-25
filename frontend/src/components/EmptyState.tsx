@@ -10,9 +10,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-[3px] border border-dashed border-rule-2 px-6 py-10 text-center">
-      <h3 className="title text-[1.1rem] text-ink">{title}</h3>
-      <p className="mx-auto mt-1.5 max-w-md text-ink-3">{description}</p>
+    <div className="rounded-card bg-well px-6 py-12 text-center">
+      <h3 className="title text-[1.25rem] text-ink">{title}</h3>
+      <p className="mx-auto mt-2 max-w-md text-ink-2">{description}</p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
   );

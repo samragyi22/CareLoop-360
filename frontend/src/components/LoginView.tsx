@@ -32,7 +32,11 @@ export function LoginView() {
     setError(null);
     try {
       const user = await login(withEmail, withPassword);
-      const destination = from && from.startsWith('/') ? from : getHomePathForRole(user.role);
+      // `from` is only valid when it belongs to this account's own desk. A redirect left over from
+      // a previous role (for example signing out of the patient line) must not send a clinic or
+      // admin user to somebody else's area.
+      const home = getHomePathForRole(user.role);
+      const destination = from && (from === home || from.startsWith(`${home}/`)) ? from : home;
       navigate(destination, { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Sign in failed.'));

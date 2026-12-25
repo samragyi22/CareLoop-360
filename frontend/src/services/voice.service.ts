@@ -22,12 +22,10 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   return data.data;
 }
 
-// Pass `outreachId` when the patient is answering a call CareLoop placed for their clinic.
-export async function createVoiceSession(outreachId?: string): Promise<VoiceSessionTicket> {
-  const { data } = await api.post<{ success: boolean; data: VoiceSessionTicket }>(
-    '/voice/session',
-    outreachId ? { outreachId } : {}
-  );
+// Opens a conversation with the voice agent. The clinic's messages never come this way: the calling
+// agent phones the patient with those.
+export async function createVoiceSession(): Promise<VoiceSessionTicket> {
+  const { data } = await api.post<{ success: boolean; data: VoiceSessionTicket }>('/voice/session', {});
   return data.data;
 }
 

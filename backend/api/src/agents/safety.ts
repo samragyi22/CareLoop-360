@@ -43,10 +43,13 @@ const LATIN_WORDS: Record<string, string> = {
   इतना: 'itna', सुनाओ: 'sunao', सुनाइए: 'sunaiye', सुनाइये: 'sunaiye', बोलो: 'bolo',
   बोलिए: 'boliye', बोलिये: 'boliye', बताइए: 'bataiye', बताइये: 'bataiye', बताओ: 'batao',
   पढ़ो: 'padho', पढ़िए: 'padhiye', अभी: 'abhi', बाद: 'baad', में: 'mein', ज़रूर: 'zaroor',
-  जरूर: 'zaroor',
+  जरूर: 'zaroor', मुझे: 'mujhe', समझा: 'samjha', समझी: 'samjhi', गए: 'gaye', गये: 'gaye', लिया: 'liya',
+  आई: 'aayi', आयी: 'aayi', अच्छा: 'achha', ओह: 'oh', सब: 'sab', बात: 'baat', संदेश: 'sandesh',
+  हेलो: 'hello', हैलो: 'hello', हलो: 'hello', नमस्ते: 'namaste',
   // common romanized variants
   han: 'haan', ha: 'haan', haanji: 'haan ji', hanji: 'haan ji', nahin: 'nahi', thik: 'theek',
-  dijie: 'dijiye', isko: 'ise', okay: 'ok', kripya: 'please',
+  dijie: 'dijiye', isko: 'ise', okay: 'ok', kripya: 'please', accha: 'achha', acha: 'achha', hm: 'hmm',
+  samajha: 'samjha', samajhi: 'samjhi',
 };
 const LATIN_BY_WORD = new Map(
   Object.entries(LATIN_WORDS).map(([word, latin]) => [normalizeSpeech(word), latin])
@@ -86,7 +89,9 @@ const NO_PHRASES = [
 ];
 
 // Polite or hesitant words that carry no decision on their own.
-const FILLER_PHRASES = ['please', 'ok', 'thanks', 'thank you', 'ji', 'ise', 'theek hai', 'um', 'uh'];
+const FILLER_PHRASES = [
+  'please', 'ok', 'thanks', 'thank you', 'ji', 'ise', 'theek hai', 'um', 'uh', 'oh', 'ah', 'hmm', 'achha',
+];
 
 // True when the whole utterance is made of the given phrases plus filler, with at least one real
 // phrase. Anything extra ("yes, but change the time") is not an explicit answer.
@@ -174,7 +179,7 @@ const SPEAKING_PHRASES = [
 
 const UNDERSTOOD_PHRASES = [
   ...YES_PHRASES, 'understood', 'i understood', 'i understand', 'got it', 'i got it', 'clear',
-  "that's clear", 'all clear', 'fine', 'alright', 'all right', 'samajh gaya', 'samajh gayi',
+  "that's clear", "it's clear", 'it is clear', 'everything is clear', 'all clear', 'fine', 'alright', 'all right', 'samajh gaya', 'samajh gayi',
   'samajh aa gaya', 'samajh aa gayi', 'samajh gaya hoon', 'samajh gayi hoon', 'theek hai',
   'ok', 'no questions', 'no question', 'koi sawal nahi', 'nothing else',
 ];
@@ -188,12 +193,49 @@ const NOTHING_MORE_PHRASES = [
   'all good', 'nothing more',
 ];
 
+// People rarely say just "understood": "Yeah, I understand that", "No, no, I got it", "nahi, mujhe
+// samajh mein aa gaya". Every word has to be a plain one. Anything more ("I understand I should
+// stop it") goes to the clinic, because wrongly recording a medical message as understood is the
+// worse mistake.
+const SAYS_UNDERSTOOD =
+  /\b(understand|understood|clear|got (it|that)|samajh (mein )?(aa )?(gaya|gayi|gaye|liya|aaya|aayi)|samjha|samjhi)\b/;
+// "No understand", "nahi samjha", "samajh mein nahi aaya": the opposite, however plain the words.
+const SAYS_NOT_UNDERSTOOD =
+  /\b(no|not|nahi|never|don'?t|didn'?t|can'?t|cannot|couldn'?t|did not|do not) (really |quite |fully |kuch |bilkul )?(understand|understood|clear|samajh|samjha|samjhi)\b|\bsamajh (mein )?(kuch )?nahi\b|\b(samjha|samjhi|clear) nahi\b|\bconfus/;
+const PLAIN_WORDS = new Set(
+  (
+    "yes yeah yep yup sure ok oh ah hmm um uh no nope nah i we i've have that that's it it's is this the message all " +
+    'everything so and now very well good right fine alright clear clearly completely thanks thank you ' +
+    'please sir madam understand understood got haan ji bilkul theek hai hoon main maine mujhe sab ' +
+    'baat sandesh samajh mein gaya gayi gaye aa aaya aayi liya samjha samjhi nahi achha'
+  ).split(' ')
+);
+
+function plainlyUnderstood(text: string, cleaned: string): boolean {
+  return (
+    !text.includes('?') && SAYS_UNDERSTOOD.test(cleaned) && cleaned.split(' ').every((w) => PLAIN_WORDS.has(w))
+  );
+}
+
+const ASKS_SOMETHING =
+  /\b(what|when|where|which|why|how|who|whom|whose|can|could|should|shall|may|is|are|do|does|did|will|would|kya|kab|kahan|kaise|kyun|kyon|kitna|kitni|kitne|kaun|kis|kaunsa)\b/;
+const ONLY_A_GREETING = /^(hello|helo|hi|hey|namaste|namaskar|ji)( (hello|helo|hi|hey|ji))*$/;
+
+// Too little to act on: "Hello?", a stray word or two, a yes that trails off ("Yeah. Add...").
+// Worth asking once more before a clinician is sent it as the patient's question.
+export function isTooBriefToJudge(text: string): boolean {
+  const cleaned = toLatinWords(text);
+  if (!cleaned || ONLY_A_GREETING.test(cleaned)) return true;
+  return cleaned.split(' ').length <= 2 && !ASKS_SOMETHING.test(cleaned) && !NO_ANYWHERE.test(cleaned);
+}
+
 // How a patient answers "did you understand that?".
 export function matchComprehension(text: string): 'UNDERSTOOD' | 'REPEAT' | 'UNCLEAR' | 'OTHER' {
   if (REPEAT_PATTERN.test(text)) return 'REPEAT';
   const cleaned = toLatinWords(text);
   if (!cleaned) return 'OTHER';
-  if (consistsOf(cleaned, UNDERSTOOD_PHRASES)) return 'UNDERSTOOD';
+  if (SAYS_NOT_UNDERSTOOD.test(cleaned)) return 'UNCLEAR';
+  if (consistsOf(cleaned, UNDERSTOOD_PHRASES) || plainlyUnderstood(text, cleaned)) return 'UNDERSTOOD';
   if (
     consistsOf(cleaned, [...NO_PHRASES, "i don't understand", 'i did not understand', 'not clear',
       'samajh nahi aaya', 'samajh nahi aayi', 'nahi samjha', 'nahi samjhi', 'confused'])

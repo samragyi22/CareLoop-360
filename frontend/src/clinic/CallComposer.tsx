@@ -6,6 +6,7 @@ import { getApiErrorMessage } from '../services/api';
 import { fetchClinicDoctorOptions, placeCall, type OutreachCategory } from '../services/care.service';
 import { fetchClinicPatients } from '../services/clinic.service';
 import type { DoctorRecord } from '../services/types';
+import { ringNoteForClinic, type RingNote } from '../utils/phoneRing';
 import { getBrowserTimeZone, zonedInputToIso } from '../utils/timezone';
 
 type Kind = 'INSTRUCTION' | 'FOLLOW_UP';
@@ -51,6 +52,7 @@ export function CallComposer({
   const [later, setLater] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<RingNote | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +65,7 @@ export function CallComposer({
     setWhen('now');
     setLater('');
     setError(null);
+    setPlaced(null);
     fetchClinicDoctorOptions().then(setDoctors).catch(() => setDoctors([]));
     if (!patient) {
       fetchClinicPatients(1)
@@ -84,7 +87,7 @@ export function CallComposer({
     setBusy(true);
     setError(null);
     try {
-      await placeCall({
+      const { phone } = await placeCall({
         patientId,
         kind,
         category: kind === 'INSTRUCTION' ? category : undefined,
@@ -94,7 +97,12 @@ export function CallComposer({
         scheduledFor: when === 'later' ? zonedInputToIso(later, getBrowserTimeZone()) : undefined,
       });
       onPlaced();
-      onClose();
+      if (phone) {
+        const name = patient?.name ?? patients.find((p) => p.id === patientId)?.name ?? 'The patient';
+        setPlaced(ringNoteForClinic(phone, name));
+      } else {
+        onClose();
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, 'CareLoop could not place this call.'));
     } finally {
@@ -102,8 +110,28 @@ export function CallComposer({
     }
   };
 
+  if (placed) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={placed.tone === 'good' ? 'Call placed' : placed.tone === 'wait' ? 'Message saved' : 'The phone is not ringing'}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-5">
+          <Notice tone={placed.tone}>{placed.text}</Notice>
+          <div className="flex justify-end">
+            <Button variant="primary" onClick={onClose}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Send a call through CareLoop" maxWidthClass="max-w-xl">
+    <Modal open={open} onClose={onClose} title="Phone a patient" maxWidthClass="max-w-xl">
       <form onSubmit={submit} className="space-y-5">
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Kind of call">
           {(
@@ -118,11 +146,11 @@ export function CallComposer({
               role="radio"
               aria-checked={kind === value}
               onClick={() => setKind(value)}
-              className={`rounded-[3px] border px-3.5 py-3 text-left transition-colors ${
-                kind === value ? 'border-leaf bg-leaf-wash' : 'border-rule-2 bg-sheet hover:border-ink-3'
+              className={`flex flex-col rounded-control border-[1.5px] px-4 py-3.5 text-left transition-colors ${
+                kind === value ? 'border-brand bg-brand-wash' : 'border-rule-2 bg-sheet hover:border-brand'
               }`}
             >
-              <span className={`block font-semibold ${kind === value ? 'text-leaf-deep' : 'text-ink'}`}>
+              <span className={`block font-semibold ${kind === value ? 'text-brand-deep' : 'text-ink'}`}>
                 {label}
               </span>
               <span className="mt-0.5 block text-sm text-ink-3">{detail}</span>
@@ -183,7 +211,7 @@ export function CallComposer({
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="For example: Please take the blood pressure tablet once every morning after breakfast."
-                className="hand !text-[1.1rem]"
+                className="doctor-words"
               />
             </Field>
           </>
@@ -241,11 +269,11 @@ export function CallComposer({
           <legend className="label mb-1.5">When</legend>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <label className="flex items-center gap-2">
-              <input type="radio" name="when" checked={when === 'now'} onChange={() => setWhen('now')} className="accent-leaf" />
+              <input type="radio" name="when" checked={when === 'now'} onChange={() => setWhen('now')} className="h-[1.1rem] w-[1.1rem] accent-brand" />
               Ring now
             </label>
             <label className="flex items-center gap-2">
-              <input type="radio" name="when" checked={when === 'later'} onChange={() => setWhen('later')} className="accent-leaf" />
+              <input type="radio" name="when" checked={when === 'later'} onChange={() => setWhen('later')} className="h-[1.1rem] w-[1.1rem] accent-brand" />
               At a set time
             </label>
             {when === 'later' && (
@@ -259,8 +287,8 @@ export function CallComposer({
             )}
           </div>
           <p className="mt-2 text-sm text-ink-3">
-            The call keeps ringing on the patient’s CareLoop page for three days. If nobody answers
-            it is marked missed and shown under “Needs attention”.
+            The calling agent rings the patient’s phone, checks who has answered, reads this out and
+            brings back their reply. If nobody picks up, you can ring again for three days.
           </p>
         </fieldset>
 

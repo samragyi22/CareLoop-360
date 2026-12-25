@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Phone, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -8,6 +8,7 @@ import {
   authorizeCaregiver,
   fetchMyCaregivers,
   revokeCaregiver,
+  ringMyPhone,
   type CaregiverRecord,
 } from '../services/care.service';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../services/patient.service';
 import type { ConsentPurpose, ConsentRecord, PatientProfileRecord } from '../services/types';
 import { formatDay } from '../utils/format';
+import { ringNoteForPatient, type RingNote } from '../utils/phoneRing';
 import { getBrowserTimeZone, sameClock } from '../utils/timezone';
 
 const LANGUAGES = [
@@ -86,13 +88,13 @@ function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
-        checked ? 'border-leaf bg-leaf' : 'border-rule-2 bg-well'
+      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+        checked ? 'bg-brand' : 'bg-ink-3'
       }`}
     >
       <span
-        className={`absolute top-[3px] h-4 w-4 rounded-full bg-sheet shadow-[0_0_0_1px_var(--color-rule-2)] transition-[left] ${
-          checked ? 'left-[23px]' : 'left-[3px]'
+        className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-[left] ${
+          checked ? 'left-6' : 'left-1'
         }`}
       />
     </button>
@@ -110,6 +112,8 @@ export function PatientProfile() {
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [ringing, setRinging] = useState(false);
+  const [ring, setRing] = useState<RingNote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyPurpose, setBusyPurpose] = useState<ConsentPurpose | null>(null);
 
@@ -165,6 +169,20 @@ export function PatientProfile() {
       setError(getApiErrorMessage(err, 'Your details were not saved.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Rings the number in the box, so a number just typed is saved first.
+  const ringMe = async () => {
+    setRinging(true);
+    setRing(null);
+    try {
+      await updatePatientProfile({ phone: phone.trim() || null });
+      setRing(ringNoteForPatient(await ringMyPhone()));
+    } catch (err) {
+      setRing({ tone: 'alert', text: getApiErrorMessage(err, 'CareLoop could not ring your phone.') });
+    } finally {
+      setRinging(false);
     }
   };
 
@@ -267,9 +285,29 @@ export function PatientProfile() {
             <Field label="Full name">
               <Input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="Phone">
+            <Field label="Phone" hint="Your clinic’s messages reach you by a phone call to this number.">
               <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" />
             </Field>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Button
+                  small
+                  variant="line"
+                  icon={<Phone className="h-4 w-4" />}
+                  loading={ringing}
+                  disabled={!phone.trim()}
+                  onClick={() => void ringMe()}
+                >
+                  Ring my phone now
+                </Button>
+                <span className="text-sm text-ink-3">Saves this number, then reads you what your clinic has waiting.</span>
+              </div>
+              {ring && (
+                <div role="status">
+                  <Notice tone={ring.tone}>{ring.text}</Notice>
+                </div>
+              )}
+            </div>
             <Field label="Email" hint="Used to sign in. Ask your clinic if this needs to change.">
               <Input value={profile.userId.email} disabled />
             </Field>
@@ -279,9 +317,9 @@ export function PatientProfile() {
                 {LANGUAGES.map((option) => (
                   <label
                     key={option.value}
-                    className={`cursor-pointer rounded-[3px] border px-3 py-2 text-center transition-colors ${
+                    className={`cursor-pointer rounded-control border-[1.5px] px-3 py-2.5 text-center font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${
                       language === option.value
-                        ? 'border-leaf bg-leaf-wash font-semibold text-leaf-deep'
+                        ? 'border-brand bg-brand-wash text-brand-deep'
                         : 'border-rule-2 bg-sheet text-ink-2 hover:border-ink-3'
                     }`}
                   >
@@ -324,7 +362,7 @@ export function PatientProfile() {
               <Button type="submit" variant="primary" loading={saving}>
                 Save my details
               </Button>
-              {saved && <span className="text-sm text-leaf">Saved.</span>}
+              {saved && <span className="font-medium text-ok">Saved.</span>}
             </div>
           </form>
         </Sheet>
@@ -380,10 +418,10 @@ export function PatientProfile() {
                         {c.name} <span className="font-normal text-ink-3">· {c.relationship}</span>
                       </p>
                       <p className="num text-sm text-ink-2">{c.phone}</p>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                         {c.canReceiveUpdates && <Stamp tone="good">May hear updates</Stamp>}
                         {c.canManageAppointments && <Stamp tone="good">May arrange visits</Stamp>}
-                        <span className="text-xs text-ink-3">since {formatDay(c.authorizedAt)}</span>
+                        <span className="text-sm text-ink-3">since {formatDay(c.authorizedAt)}</span>
                       </div>
                     </div>
                     <Button small variant="quiet" onClick={() => setToRevoke(c)}>
@@ -414,11 +452,11 @@ export function PatientProfile() {
                 </Field>
                 <div className="space-y-2 text-[0.95rem] text-ink-2">
                   <label className="flex items-start gap-2">
-                    <input type="checkbox" checked={cgUpdates} onChange={(e) => setCgUpdates(e.target.checked)} className="mt-1 h-4 w-4 accent-leaf" />
+                    <input type="checkbox" checked={cgUpdates} onChange={(e) => setCgUpdates(e.target.checked)} className="mt-1 h-[1.1rem] w-[1.1rem] shrink-0 accent-brand" />
                     My clinic may tell them about my appointments and instructions
                   </label>
                   <label className="flex items-start gap-2">
-                    <input type="checkbox" checked={cgAppointments} onChange={(e) => setCgAppointments(e.target.checked)} className="mt-1 h-4 w-4 accent-leaf" />
+                    <input type="checkbox" checked={cgAppointments} onChange={(e) => setCgAppointments(e.target.checked)} className="mt-1 h-[1.1rem] w-[1.1rem] shrink-0 accent-brand" />
                     They may arrange or change appointments for me
                   </label>
                 </div>

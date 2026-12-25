@@ -41,6 +41,7 @@ const DAY = 24 * HOUR;
 const CLINICS = [
   {
     name: 'Sanjeevani Family Clinic',
+    verificationStatus: 'VERIFIED' as const,
     address: {
       street: '14, 12th Main Road, Indiranagar',
       city: 'Bengaluru',
@@ -54,6 +55,11 @@ const CLINICS = [
       { name: 'Dr. Ananya Mehta', specialty: 'General Medicine' },
       { name: 'Dr. Rohan Kapoor', specialty: 'Dermatology' },
       { name: 'Dr. Farah Siddiqui', specialty: 'Pediatrics' },
+      // One clinic covers the common needs, so a patient who says "I have diabetes" or "it is my
+      // lungs" is offered a doctor here and the booking shows on this clinic's desk.
+      { name: 'Dr. Kavita Deshpande', specialty: 'Diabetology' },
+      { name: 'Dr. Arvind Shetty', specialty: 'Pulmonology' },
+      { name: 'Dr. Neha Joshi', specialty: 'Cardiology' },
     ],
     services: [
       {
@@ -85,10 +91,34 @@ const CLINICS = [
         description: 'Growth, vaccination review and general check-up for children.',
         preparationInstructions: 'Bring the vaccination card.',
       },
+      {
+        name: 'Diabetes Consultation',
+        specialty: 'Diabetology',
+        durationMinutes: 20,
+        description: 'Review of sugar readings, medicines and diet for diabetes and thyroid.',
+        preparationInstructions: 'Bring your sugar readings and the medicines you take.',
+      },
+      {
+        name: 'Chest and Lung Consultation',
+        specialty: 'Pulmonology',
+        durationMinutes: 20,
+        description: 'Asthma, long-running cough and other lung concerns.',
+        preparationInstructions: 'Bring any chest X-ray and the inhalers you use.',
+      },
+      {
+        name: 'Heart Check-up',
+        specialty: 'Cardiology',
+        durationMinutes: 30,
+        description: 'Blood pressure and heart health review.',
+        preparationInstructions: 'Bring previous ECG or echo reports if you have them.',
+      },
     ],
   },
   {
     name: 'Aarogya Heart & Diabetes Centre',
+    // Waiting for the admin's approval. Patients are offered verified clinics only, so every visit
+    // they book appears at the clinic desk the demo login opens.
+    verificationStatus: 'PENDING' as const,
     address: {
       street: '3rd Floor, Lotus Court, Baner Road',
       city: 'Pune',
@@ -214,7 +244,7 @@ async function main(): Promise<void> {
       name: spec.name,
       address: spec.address,
       contactDetails: spec.contactDetails,
-      verificationStatus: 'VERIFIED',
+      verificationStatus: spec.verificationStatus,
     });
     const staff = await User.create({
       name: spec.staff.name,

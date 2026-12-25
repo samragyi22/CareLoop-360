@@ -95,9 +95,9 @@ export function RegisterView() {
             {LANGUAGES.map((option) => (
               <label
                 key={option.value}
-                className={`cursor-pointer rounded-[3px] border px-3 py-2 text-center transition-colors ${
+                className={`cursor-pointer rounded-control border-[1.5px] px-3 py-2.5 text-center font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${
                   language === option.value
-                    ? 'border-leaf bg-leaf-wash font-semibold text-leaf-deep'
+                    ? 'border-brand bg-brand-wash text-brand-deep'
                     : 'border-rule-2 bg-sheet text-ink-2 hover:border-ink-3'
                 }`}
               >

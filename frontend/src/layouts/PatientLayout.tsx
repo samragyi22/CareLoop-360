@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 
@@ -14,6 +15,15 @@ const links = [
 export function PatientLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const phoneNav = useRef<HTMLElement | null>(null);
+
+  // On a phone the menu is wider than the screen: keep the current page's name in sight.
+  useEffect(() => {
+    const nav = phoneNav.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && current) nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
 
   const signOut = async () => {
     await logout();
@@ -21,30 +31,30 @@ export function PatientLayout() {
   };
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `whitespace-nowrap border-b-2 py-1.5 text-[0.97rem] transition-colors ${
-      isActive ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-2 hover:text-ink'
+    `whitespace-nowrap rounded-full px-4 py-2 leading-tight transition-colors ${
+      isActive ? 'bg-brand-wash font-semibold text-brand' : 'font-medium text-ink-2 hover:bg-well hover:text-ink'
     }`;
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-ink bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[68rem] items-center justify-between gap-6 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-rule bg-sheet">
+        <div className="mx-auto flex h-[4.5rem] max-w-[72rem] items-center justify-between gap-6 px-4 sm:px-6">
           <Link to="/patient" aria-label="CareLoop home">
             <BrandLogo />
           </Link>
-          <nav className="hidden items-center gap-7 md:flex" aria-label="Main">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
             {links.map((link) => (
               <NavLink key={link.to} to={link.to} end={link.end} className={linkClass}>
                 {link.label}
               </NavLink>
             ))}
           </nav>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-[0.95rem] text-ink-2 sm:inline">{user?.name}</span>
+          <div className="flex items-center gap-2">
+            <span className="hidden font-semibold text-ink sm:inline">{user?.name}</span>
             <button
               type="button"
               onClick={signOut}
-              className="flex items-center gap-1.5 rounded-[3px] px-2 py-1.5 text-sm text-ink-2 hover:bg-well hover:text-ink"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-[0.95rem] text-ink-2 transition-colors hover:bg-well hover:text-ink"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign out
@@ -52,7 +62,8 @@ export function PatientLayout() {
           </div>
         </div>
         <nav
-          className="flex gap-6 overflow-x-auto border-t border-rule px-4 md:hidden"
+          ref={phoneNav}
+          className="flex gap-1 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] lg:hidden"
           aria-label="Main"
         >
           {links.map((link) => (
@@ -62,7 +73,7 @@ export function PatientLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-[68rem] px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-[72rem] px-4 py-8 sm:px-6 lg:py-10">
         <Outlet />
       </main>
     </div>

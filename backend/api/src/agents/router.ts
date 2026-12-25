@@ -1,6 +1,7 @@
 // Decides who handles a turn without asking the model. A model request is the scarcest thing in a
 // call, so anything that can be recognised from the words alone is recognised here.
 import { detectClinicalQuestion } from './safety';
+import { conditionSpecialty, namedSpecialty } from './specialties';
 import { mentionsAnotherDay, pickOfferedSlot } from './timeParse';
 import type { AgentType, ConversationState } from './types';
 
@@ -31,6 +32,10 @@ const MY_APPOINTMENTS =
 const CANCEL = /\bcancel\w*\b|कैंसल|कैंसिल|रद्द/i;
 const BOOK_OR_MOVE =
   /\b(book|reschedul\w*|postpone|prepone|move|shift|change|badal\w*)\b|बुक|बदल|रीशेड्यूल/i;
+const MOVE = /\b(reschedul\w*|postpone|prepone|move|shift|change|badal\w*)\b|बदल|रीशेड्यूल/i;
+// A clock time or a part of the day. The model reads those; the shortcuts below do not.
+const TIME_OF_DAY =
+  /\b(a\.?m\.?|p\.?m\.?|morning|afternoon|evening|night|subah|savere|dopahar|shaam|sham|raat|baje)\b|सुबह|सवेरे|दोपहर|शाम|रात|बजे/i;
 
 const PREPARATION =
   /\b(prepar\w*|fasting|khali pet|taiyari|taiyaari|what (should|do) i (bring|need|carry)|kya lana|before (my|the) (appointment|test|visit|scan))\b|तैयारी|खाली पेट|क्या लाना/i;
@@ -73,10 +78,23 @@ export function routeTurn(text: string, state: ConversationState): Route {
     }
   }
 
+  // "I have diabetes", "lungs mein problem hai": offer the doctor who looks after that straight
+  // away, with no model request. A sentence that also names a day or a time goes to the model,
+  // which reads those.
+  const condition = conditionSpecialty(text);
+  const plain = !/\d/.test(text) && !mentionsAnotherDay(text) && !TIME_OF_DAY.test(text);
+  const seeDoctorFor = (specialty: string): Route => ({
+    kind: 'DIRECT',
+    agent: 'APPOINTMENT',
+    tool: 'book_appointment',
+    args: { specialty, reason: text.slice(0, 300) },
+  });
+
   if (APPOINTMENT.test(text)) {
     if (MY_APPOINTMENTS.test(text) && !BOOK_OR_MOVE.test(text) && !CANCEL.test(text)) {
       return { kind: 'DIRECT', agent: 'APPOINTMENT', tool: 'my_appointments', args: {} };
     }
+    if (condition && plain && !CANCEL.test(text) && !MOVE.test(text)) return seeDoctorFor(condition);
     return { kind: 'AGENT', agent: 'APPOINTMENT' };
   }
 
@@ -91,6 +109,14 @@ export function routeTurn(text: string, state: ConversationState): Route {
       tool: 'ask_clinic_question',
       args: { question: text.slice(0, 600) },
     };
+  }
+
+  if (condition && plain) return seeDoctorFor(condition);
+  // Just asked "which doctor, or what is it for?": a short answer such as "skin" or "bachche ke
+  // liye" names the kind of doctor.
+  if (state.workflowStep === 'DISCOVERING' && plain && words <= 6) {
+    const kind = namedSpecialty(text);
+    if (kind) return seeDoctorFor(kind);
   }
 
   if (SYMPTOMS.test(text)) return { kind: 'AGENT', agent: 'INTAKE' };

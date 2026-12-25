@@ -107,10 +107,10 @@ export function DayPicker({
   const later = isDay(value) && !days.includes(value);
 
   const chip = (selected: boolean) =>
-    `flex min-h-[3.7rem] flex-col items-center justify-center gap-1 rounded-[3px] border px-1 py-2 text-center transition-colors ${
-      selected ? 'border-leaf bg-leaf text-sheet' : 'border-rule-2 bg-sheet text-ink hover:border-ink'
+    `flex min-h-[4.2rem] flex-col items-center justify-center gap-1 rounded-control border-[1.5px] px-1 py-2 text-center transition-colors ${
+      selected ? 'border-brand bg-brand text-white' : 'border-rule-2 bg-sheet text-ink hover:border-brand'
     }`;
-  const caption = (selected: boolean) => `label ${selected ? '!text-sheet' : ''}`;
+  const caption = (selected: boolean) => `label ${selected ? 'text-white/85' : ''}`;
 
   return (
     <div>
@@ -136,7 +136,7 @@ export function DayPicker({
               <span className={caption(selected)}>
                 {index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : WEEKDAY.format(midday(day))}
               </span>
-              <span className="num text-[0.95rem] leading-none">{DAY_MONTH.format(midday(day))}</span>
+              <span className="num font-semibold leading-none">{DAY_MONTH.format(midday(day))}</span>
             </button>
           );
         })}
@@ -150,7 +150,7 @@ export function DayPicker({
           {later ? (
             <>
               <span className={caption(true)}>{WEEKDAY.format(midday(value))}</span>
-              <span className="num text-[0.95rem] leading-none">{DAY_MONTH.format(midday(value))}</span>
+              <span className="num font-semibold leading-none">{DAY_MONTH.format(midday(value))}</span>
             </>
           ) : (
             <span className="text-[0.92rem] leading-tight">Another day</span>
@@ -237,10 +237,10 @@ export function OpenTimes({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onChange(slot)}
-                  className={`num rounded-[3px] border px-2 py-2.5 text-[0.97rem] transition-colors ${
+                  className={`num rounded-control border-[1.5px] px-2 py-2.5 font-semibold transition-colors ${
                     selected
-                      ? 'border-leaf bg-leaf text-sheet'
-                      : 'border-rule-2 bg-sheet text-ink hover:border-ink'
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-rule-2 bg-sheet text-ink hover:border-brand hover:text-brand'
                   }`}
                 >
                   {formatClock(slot.start, slot.timezone)}

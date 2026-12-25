@@ -4,17 +4,19 @@ import { Link } from 'react-router-dom';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Pagination } from '../components/Pagination';
-import { Button, PageHeader, Sheet, Spinner, Stamp, Tabs } from '../components/ui';
+import { Button, Notice, PageHeader, Sheet, Spinner, Stamp, Tabs } from '../components/ui';
 import { getApiErrorMessage } from '../services/api';
 import {
   cancelCall,
   fetchCareSummary,
   fetchClinicCalls,
   retryCall,
+  ringNow,
   type OutreachRecord,
 } from '../services/care.service';
 import type { PaginationMeta } from '../services/types';
 import { formatClock, formatRelativeDay } from '../utils/format';
+import { ringNoteForClinic, type PhoneRing, type RingNote } from '../utils/phoneRing';
 import { CallComposer } from './CallComposer';
 import { CALL_KIND, CALL_STATUS } from './queueLabels';
 
@@ -46,7 +48,7 @@ function Outcome({ call }: { call: OutreachRecord }) {
     return (
       <p className="mt-1.5 text-[0.93rem] text-ink">
         Asked: “{call.patientResponse}”{' '}
-        <Link to="/clinic/queue" className="link">
+        <Link to="/clinic/queue" className="link whitespace-nowrap">
           Answer in the queue
         </Link>
       </p>
@@ -69,7 +71,7 @@ function Outcome({ call }: { call: OutreachRecord }) {
   if ((call.status === 'DUE' || call.status === 'SCHEDULED') && phoneNote) {
     return (
       <p className="mt-1.5 text-[0.93rem] text-ink-3">
-        {phoneNote} at {formatClock(lastTry.at)}. Still waiting on their CareLoop page.
+        {phoneNote} at {formatClock(lastTry.at)}. Not delivered yet.
       </p>
     );
   }
@@ -86,6 +88,7 @@ export function ClinicCalls() {
   const [error, setError] = useState<string | null>(null);
   const [composer, setComposer] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [ring, setRing] = useState<RingNote | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -109,10 +112,12 @@ export function ClinicCalls() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const act = async (id: string, action: (id: string) => Promise<void>) => {
-    setBusyId(id);
+  const act = async (call: OutreachRecord, action: (id: string) => Promise<PhoneRing | void>) => {
+    setBusyId(call._id);
+    setRing(null);
     try {
-      await action(id);
+      const phone = await action(call._id);
+      if (phone) setRing(ringNoteForClinic(phone, call.patientId?.userId.name ?? 'The patient'));
       await load();
     } catch (err) {
       setError(getApiErrorMessage(err, 'That did not go through.'));
@@ -124,16 +129,21 @@ export function ClinicCalls() {
   return (
     <div>
       <PageHeader
-        eyebrow="Placed by CareLoop for the clinic"
-        title="Calls & follow-ups"
-        lede="Messages read out to patients, check-in calls, and reminders, with what each patient said back."
+        eyebrow="Rings the patient’s phone for you"
+        title="Calling agent"
+        lede="Prescriptions, messages, check-ins and reminders, delivered to patients by phone call, with what each patient said back."
         actions={
           <Button variant="primary" icon={<Phone className="h-4 w-4" />} onClick={() => setComposer(true)}>
-            Send a call
+            Phone a patient
           </Button>
         }
       />
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+      {ring && (
+        <div className="mb-6" role="status">
+          <Notice tone={ring.tone}>{ring.text}</Notice>
+        </div>
+      )}
       <Tabs
         value={view}
         onChange={(next) => {
@@ -162,7 +172,7 @@ export function ClinicCalls() {
             }
             action={
               <Button variant="line" onClick={() => setComposer(true)}>
-                Send a call
+                Phone a patient
               </Button>
             }
           />
@@ -186,23 +196,22 @@ export function ClinicCalls() {
                   const when = call.deliveredAt ?? call.scheduledFor;
                   return (
                     <tr key={call._id}>
-                      <td className="num whitespace-nowrap text-sm text-ink-2">
-                        {formatRelativeDay(when)}
-                        <br />
-                        {formatClock(when)}
+                      <td className="num whitespace-nowrap">
+                        <p className="text-[0.95rem] text-ink-3">{formatRelativeDay(when)}</p>
+                        <p className="font-semibold text-ink">{formatClock(when)}</p>
                       </td>
                       <td className="min-w-[9rem]">
                         {call.patientId ? (
                           <Link
                             to={`/clinic/patients/${call.patientId._id}`}
-                            className="font-semibold text-ink hover:text-leaf hover:underline"
+                            className="font-semibold text-ink hover:text-brand hover:underline"
                           >
                             {call.patientId.userId.name}
                           </Link>
                         ) : (
                           'Patient'
                         )}
-                        <p className="label mt-1">
+                        <p className="label mt-0.5">
                           {CALL_KIND[call.kind]}
                           {call.doctorId ? ` · ${call.doctorId.name}` : ''}
                         </p>
@@ -215,7 +224,7 @@ export function ClinicCalls() {
                             ))}
                           </ol>
                         ) : (
-                          <p className={call.kind === 'APPOINTMENT_REMINDER' ? 'text-ink-2' : 'hand'}>
+                          <p className={call.kind === 'APPOINTMENT_REMINDER' ? 'text-ink-2' : 'doctor-words'}>
                             {call.message}
                           </p>
                         )}
@@ -225,12 +234,22 @@ export function ClinicCalls() {
                         <Outcome call={call} />
                       </td>
                       <td className="whitespace-nowrap text-right">
+                        {call.status === 'DUE' && (
+                          <Button
+                            small
+                            variant="line"
+                            loading={busyId === call._id}
+                            onClick={() => void act(call, ringNow)}
+                          >
+                            Ring now
+                          </Button>
+                        )}
                         {(call.status === 'DUE' || call.status === 'SCHEDULED') && (
                           <Button
                             small
                             variant="quiet"
                             loading={busyId === call._id}
-                            onClick={() => void act(call._id, cancelCall)}
+                            onClick={() => void act(call, cancelCall)}
                           >
                             Withdraw
                           </Button>
@@ -240,7 +259,7 @@ export function ClinicCalls() {
                             small
                             variant="line"
                             loading={busyId === call._id}
-                            onClick={() => void act(call._id, retryCall)}
+                            onClick={() => void act(call, retryCall)}
                           >
                             Call again
                           </Button>

@@ -15,7 +15,7 @@ import { issueVoiceTicket } from '../voice/tickets';
 import { attachVoiceGateway, closeVoiceGateway } from '../voice/voiceGateway';
 
 const MESSAGE = 'Please come to the clinic on Friday morning for your review, and bring your reports.';
-const LINES = ['Yes, this is Imran.', 'Yes, I understood.', 'No, thank you.'];
+const LINES = ['Yes, this is Imran.', 'Yes, I understood.'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function phoneAudio(text: string): Promise<Buffer> {

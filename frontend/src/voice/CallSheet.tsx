@@ -1,7 +1,9 @@
-import { Check, Hand, Phone, PhoneOff, X } from 'lucide-react';
+import { Check, Hand, Mic, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { SlipTime } from '../components/AppointmentSlip';
+import { BrandMark } from '../components/BrandLogo';
 import { Button, Notice, Stamp } from '../components/ui';
-import { formatClock, formatDuration, formatLongDay } from '../utils/format';
+import { formatDuration, formatLongDay } from '../utils/format';
 import type { CallState, VoiceCall, WorksheetLine } from './useVoiceCall';
 import { VoiceTrace } from './VoiceTrace';
 
@@ -13,7 +15,7 @@ const STATE_LINE: Record<CallState, string> = {
   speaking: 'CareLoop is speaking',
   reconnecting: 'Reconnecting…',
   error: 'Something went wrong',
-  ended: 'Call ended',
+  ended: 'Conversation ended',
 };
 
 const THINGS_TO_SAY = [
@@ -39,28 +41,26 @@ function Worksheet({ lines }: { lines: WorksheetLine[] }) {
   const steps = lines.filter((line) => line.kind !== 'outcome');
   if (steps.length === 0) {
     return (
-      <p className="text-sm text-ink-3">
-        Each thing CareLoop looks up or saves for you is listed here as it happens.
-      </p>
+      <p className="text-ink-3">Each thing CareLoop looks up or saves for you is listed here as it happens.</p>
     );
   }
   return (
     <ol className="space-y-2.5">
       {steps.map((line) =>
         line.kind === 'agent' ? (
-          <li key={line.id} className="label pt-1 !text-leaf">
+          <li key={line.id} className="pt-1.5 font-semibold text-brand first:pt-0">
             {line.agentLabel}
           </li>
         ) : (
-          <li key={line.id} className="flex animate-rise gap-2.5 text-[0.93rem] leading-snug">
+          <li key={line.id} className="flex animate-rise gap-2.5 leading-snug">
             <span
-              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                line.ok ? 'bg-leaf text-sheet' : 'bg-signal text-sheet'
+              className={`mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white ${
+                line.ok ? 'bg-ok' : 'bg-signal'
               }`}
             >
-              {line.ok ? <Check className="h-2.5 w-2.5" strokeWidth={3.5} /> : <X className="h-2.5 w-2.5" strokeWidth={3.5} />}
+              {line.ok ? <Check className="h-3 w-3" strokeWidth={3.8} /> : <X className="h-3 w-3" strokeWidth={3.8} />}
             </span>
-            <span className={line.agent === 'VERIFICATION' ? 'font-semibold text-leaf-deep' : 'text-ink-2'}>
+            <span className={line.agent === 'VERIFICATION' ? 'font-semibold text-ok' : 'text-ink-2'}>
               {line.label}
             </span>
           </li>
@@ -80,25 +80,22 @@ function ConfirmationSlip({ call }: { call: VoiceCall }) {
         ? 'Move to this time?'
         : 'Cancel this?';
   return (
-    <div className="slip animate-rise mb-5 flex" style={{ ['--tear' as string]: '5.4rem' }}>
-      <div className="flex w-[5.4rem] shrink-0 flex-col items-center justify-center px-2 py-4 text-center">
-        <span className="num text-[1.25rem] font-medium leading-none text-ink">
-          {formatClock(pending.when, pending.timezone)}
-        </span>
-        <span className="label mt-1.5">{formatLongDay(pending.when, pending.timezone).split(',')[0]}</span>
+    <div className="mb-6 animate-rise">
+      <p className="title mb-2.5 text-[1.4rem] text-ink">{heading}</p>
+      <div className="slip !border-2 !border-brand">
+        <SlipTime at={pending.when} timezone={pending.timezone} />
+        <div className="min-w-0 flex-1 px-4 py-3.5">
+          <p className="title text-[1.1rem] text-ink">{pending.service}</p>
+          <p className="mt-0.5 text-ink-2">
+            {pending.doctor} · {pending.clinic}
+          </p>
+          <p className="text-ink-2">{formatLongDay(pending.when, pending.timezone)}</p>
+        </div>
       </div>
-      <div className="slip-tear min-w-0 flex-1 px-4 py-3.5">
-        <p className="label !text-signal-deep">{heading}</p>
-        <p className="title mt-1 text-[1.05rem] text-ink">{pending.service}</p>
-        <p className="text-sm text-ink-2">
-          {pending.doctor} · {pending.clinic}
-        </p>
-        <p className="text-sm text-ink-2">{formatLongDay(pending.when, pending.timezone)}</p>
-        <p className="mt-2 border-t border-dashed border-rule-2 pt-2 text-sm font-semibold text-ink">
-          Say “yes” to go ahead, or “no” to leave it.
-          <span className="ml-1.5 font-normal text-ink-3">हाँ / नहीं</span>
-        </p>
-      </div>
+      <p className="mt-2.5 font-semibold text-ink">
+        Say “yes” to go ahead, or “no” to leave it.
+        <span className="ml-1.5 whitespace-nowrap font-normal text-ink-3">हाँ / नहीं</span>
+      </p>
     </div>
   );
 }
@@ -116,25 +113,26 @@ function Transcript({ call, patientName }: { call: VoiceCall; patientName: strin
   }
   const latestCareLoop = [...call.captions].reverse().find((line) => line.role === 'careloop')?.id;
   return (
-    <div className="max-h-[22rem] overflow-y-auto pr-2">
-      {call.captions.map((line) => {
+    <div className="flex max-h-[25rem] flex-col gap-2 overflow-y-auto pr-1">
+      {call.captions.map((line, index) => {
         const own = line.role === 'careloop';
+        const sameSpeaker = call.captions[index - 1]?.role === line.role;
         return (
           <div
             key={line.id}
-            className="grid grid-cols-[4.6rem_1fr] gap-x-4 border-b border-rule/70 py-2.5 last:border-b-0 sm:grid-cols-[5.6rem_1fr]"
+            className={`flex max-w-[88%] flex-col ${own ? 'items-start self-start' : 'items-end self-end'}`}
           >
-            <span className={`label pt-[0.3rem] ${own ? '!text-leaf' : ''}`}>
-              {own ? 'CareLoop' : patientName}
-            </span>
+            {sameSpeaker ? (
+              <span className="sr-only">{own ? 'CareLoop' : patientName}</span>
+            ) : (
+              <span className={`label mb-1 mt-2 px-1 ${own ? 'text-brand' : 'text-patient-deep'}`}>
+                {own ? 'CareLoop' : patientName}
+              </span>
+            )}
             <p
-              className={
-                own
-                  ? line.id === latestCareLoop
-                    ? 'text-[1.08rem] leading-snug text-ink'
-                    : 'text-ink-2'
-                  : `text-ink-2 ${line.final ? '' : 'italic text-ink-3'}`
-              }
+              className={`bubble ${own ? 'bubble-careloop' : 'bubble-patient bubble-right'} ${
+                line.id === latestCareLoop ? 'text-[1.12rem]' : ''
+              } ${own || line.final ? '' : 'opacity-65'}`}
             >
               {line.text}
             </p>
@@ -150,39 +148,39 @@ function CallSummary({ call }: { call: VoiceCall }) {
   const done = call.worksheet.filter((line) => line.kind === 'outcome');
   const verified = call.worksheet.some((line) => line.agent === 'VERIFICATION' && line.ok);
   return (
-    <div className="p-6 sm:p-7">
+    <div className="p-6 sm:p-9">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="label">
-            Call ended ·{' '}
+            Conversation ended ·{' '}
             <span className="num">
               {call.startedAt && call.endedAt ? formatDuration(call.endedAt - call.startedAt) : '—'}
             </span>
           </p>
-          <h2 className="title mt-1.5 text-[1.5rem] text-ink">
-            {done.length > 0 ? 'Here is what was done on this call' : 'Nothing was changed on this call'}
+          <h2 className="display mt-2 text-[2.1rem] text-ink">
+            {done.length > 0 ? 'Here is what was done' : 'Nothing was changed'}
           </h2>
         </div>
         {verified && (
-          <Stamp tone="good" large tilt className="animate-stamp">
+          <Stamp tone="good" large className="animate-stamp">
             Checked in clinic records
           </Stamp>
         )}
       </div>
       {done.length > 0 && (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-5 space-y-2.5 text-[1.08rem]">
           {done.map((line) => (
-            <li key={line.id} className="flex gap-2.5 text-ink-2">
-              <Check className="mt-1 h-4 w-4 shrink-0 text-leaf" strokeWidth={2.6} />
+            <li key={line.id} className="flex gap-3 text-ink">
+              <Check className="mt-0.5 h-5 w-5 shrink-0 text-ok" strokeWidth={3} aria-hidden="true" />
               {line.label}
             </li>
           ))}
         </ul>
       )}
-      {call.error && <p className="mt-4 text-sm text-signal-deep">{call.error}</p>}
-      <div className="mt-6 flex flex-wrap gap-2">
-        <Button variant="primary" icon={<Phone className="h-4 w-4" />} onClick={() => call.start()}>
-          Call again
+      {call.error && <p className="mt-4 text-signal-deep">{call.error}</p>}
+      <div className="mt-7 flex flex-wrap gap-2">
+        <Button variant="primary" icon={<Mic className="h-4 w-4" />} onClick={() => call.start()}>
+          Talk again
         </Button>
         <Button variant="quiet" onClick={call.reset}>
           Close
@@ -201,7 +199,7 @@ export function CallSheet({ call, patientName }: { call: VoiceCall; patientName:
 
   if (call.state === 'ended') {
     return (
-      <section className="sheet sheet-stack" aria-label="Call summary">
+      <section className="sheet sheet-raised !rounded-panel" aria-label="Conversation summary">
         <CallSummary call={call} />
       </section>
     );
@@ -209,42 +207,54 @@ export function CallSheet({ call, patientName }: { call: VoiceCall; patientName:
 
   if (!call.isActive) {
     return (
-      <section className="sheet sheet-stack overflow-hidden" aria-label="Call CareLoop">
-        <div className="grid lg:grid-cols-[1.2fr_1fr]">
-          <div className="p-6 sm:p-8">
-            <p className="label">Voice line · English · हिन्दी · Hinglish</p>
-            <h2 className="display mt-3 text-[2.3rem] text-ink sm:text-[2.9rem]">
-              Just say what you need.
-            </h2>
-            <p className="mt-2 font-display text-[1.35rem] text-leaf">बोलिए, हम सुन रहे हैं।</p>
-            <p className="mt-4 max-w-md text-ink-2">
-              CareLoop books and moves appointments, notes how you are feeling for your doctor, and
-              passes your questions to the clinic. It does not give medical advice.
+      <section
+        className="on-brand relative overflow-hidden rounded-panel bg-brand text-white"
+        aria-label="Voice agent"
+      >
+        <BrandMark
+          className="pointer-events-none absolute -bottom-52 -right-36 h-[44rem] w-[44rem] text-white/[0.07]"
+          dot="fill-transparent"
+        />
+        <div className="relative grid lg:grid-cols-[1.25fr_1fr]">
+          <div className="p-6 sm:p-10">
+            <p className="label text-white/80">Voice agent · English · हिन्दी · Hinglish</p>
+            <h2 className="display mt-3 text-[2.6rem] sm:text-[3.7rem]">Just say what you need.</h2>
+            <p className="display mt-4 text-[1.6rem] !leading-snug text-patient">बोलिए, हम सुन रहे हैं।</p>
+            <p className="mt-4 max-w-md text-[1.05rem] text-white/90">
+              No forms to fill in. Say how you are feeling, ask your doctor a question, or book a visit,
+              and it goes straight to your clinic. The voice agent does not give medical advice.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-4">
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-4">
               <button
                 type="button"
                 onClick={() => call.start()}
                 disabled={!configured}
-                className="group flex items-center gap-3.5 rounded-full bg-leaf py-2 pl-2 pr-6 text-sheet transition-colors hover:bg-leaf-deep disabled:bg-ink-3"
+                className="group flex items-center gap-4 rounded-full bg-white py-2.5 pl-2.5 pr-8 text-ink transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:scale-100 disabled:opacity-55"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sheet text-leaf transition-transform group-hover:scale-105 group-active:scale-95">
-                  <Phone className="h-5 w-5" strokeWidth={2.2} />
+                <span className="relative flex h-16 w-16 items-center justify-center">
+                  {configured && (
+                    <span className="absolute inset-0 animate-ring rounded-full bg-patient" aria-hidden="true" />
+                  )}
+                  <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-patient text-ink">
+                    <Mic className="h-7 w-7" strokeWidth={2.4} />
+                  </span>
                 </span>
-                <span className="text-left leading-tight">
-                  <span className="block text-[1.08rem] font-semibold">Call CareLoop</span>
-                  <span className="block text-sm opacity-80">कॉल शुरू करें</span>
+                <span className="text-left">
+                  <span className="title block text-[1.3rem] !leading-tight">Talk to CareLoop</span>
+                  <span className="mt-0.5 block font-medium leading-tight text-ink-2">बात शुरू करें</span>
                 </span>
               </button>
-              <p className="text-sm text-ink-3">Uses your microphone. You can hang up any time.</p>
+              <p className="max-w-[13rem] text-[0.95rem] leading-snug text-white/85">
+                Uses your microphone. You can stop any time.
+              </p>
             </div>
 
-            <div className="mt-5 space-y-2.5">
+            <div className="mt-6 space-y-2.5 empty:hidden">
               {call.statusError && <Notice tone="alert">{call.statusError}</Notice>}
               {call.providerStatus && !configured && (
                 <Notice tone="wait">
-                  Calls are switched off on this server: {call.providerStatus.missingProviders.join(', ')}{' '}
+                  The voice agent is switched off on this server: {call.providerStatus.missingProviders.join(', ')}{' '}
                   {call.providerStatus.missingProviders.length > 1 ? 'are' : 'is'} missing from the
                   backend settings.
                 </Notice>
@@ -259,13 +269,13 @@ export function CallSheet({ call, patientName }: { call: VoiceCall; patientName:
             </div>
           </div>
 
-          <div className="border-t border-rule bg-well/45 p-6 sm:p-8 lg:border-l lg:border-t-0">
-            <p className="label">You can say</p>
-            <ul className="mt-3 divide-y divide-rule">
+          <div className="flex flex-col justify-center p-6 pt-0 sm:p-10 sm:pt-0 lg:pl-0 lg:pt-10">
+            <p className="label text-right text-white/80">You can say</p>
+            <ul className="mt-4 flex flex-col items-end gap-4">
               {THINGS_TO_SAY.map((line) => (
-                <li key={line.text} className="py-3">
-                  <p className="font-display text-[1.08rem] leading-snug text-ink">“{line.text}”</p>
-                  <p className="label mt-1">{line.tag}</p>
+                <li key={line.text} className="text-right">
+                  <p className="bubble bubble-patient bubble-right ml-auto text-left text-[1.08rem]">{line.text}</p>
+                  <p className="mt-1 px-1 text-[0.9rem] text-white/80">{line.tag}</p>
                 </li>
               ))}
             </ul>
@@ -276,43 +286,42 @@ export function CallSheet({ call, patientName }: { call: VoiceCall; patientName:
   }
 
   return (
-    <section className="sheet sheet-stack overflow-hidden" aria-label="Call in progress">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-signal [animation:blink_1.4s_ease-in-out_infinite]" />
-            <span className="label !text-signal-deep">
-              {call.direction === 'outbound' ? 'Clinic call' : 'On call'}
-            </span>
-          </span>
-          <span className="num text-[1.05rem] text-ink">{elapsed}</span>
-          <span className="title text-[1.15rem] text-ink" aria-live="polite">
-            {STATE_LINE[call.state]}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          {(call.state === 'speaking' || call.state === 'processing') && (
-            <Button small variant="line" icon={<Hand className="h-4 w-4" />} onClick={call.interrupt}>
-              Interrupt
+    <section className="sheet sheet-raised overflow-hidden !rounded-panel" aria-label="Talking to the voice agent">
+      <div className="on-brand bg-brand pb-4 pt-6 text-white">
+        <div className="flex flex-wrap items-start justify-between gap-4 px-5 sm:px-8">
+          <div>
+            <p className="label flex items-center gap-2.5 text-white/85">
+              <span className="h-2.5 w-2.5 rounded-full bg-patient [animation:blink_1.4s_ease-in-out_infinite]" />
+              Voice agent
+              <span className="num text-white">{elapsed}</span>
+            </p>
+            <p className="display mt-2 text-[2rem] sm:text-[2.4rem]" aria-live="polite">
+              {STATE_LINE[call.state]}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {(call.state === 'speaking' || call.state === 'processing') && (
+              <Button variant="line" icon={<Hand className="h-4 w-4" />} onClick={call.interrupt}>
+                Interrupt
+              </Button>
+            )}
+            <Button variant="danger" icon={<Square className="h-4 w-4 fill-current" />} onClick={call.end}>
+              End
             </Button>
-          )}
-          <Button small variant="danger" icon={<PhoneOff className="h-4 w-4" />} onClick={call.end}>
-            End call
-          </Button>
+          </div>
         </div>
-      </div>
-
-      <div className="border-y border-rule bg-sheet">
-        <VoiceTrace
-          micLevelRef={call.micLevelRef}
-          outLevelRef={call.outLevelRef}
-          speaking={call.state === 'speaking'}
-          live={call.state !== 'connecting' && call.state !== 'reconnecting'}
-        />
+        <div className="mt-3">
+          <VoiceTrace
+            micLevelRef={call.micLevelRef}
+            outLevelRef={call.outLevelRef}
+            speaking={call.state === 'speaking'}
+            live={call.state !== 'connecting' && call.state !== 'reconnecting'}
+          />
+        </div>
       </div>
 
       {(call.noSignal || call.error) && (
-        <div className="space-y-2 px-5 pt-4 sm:px-6">
+        <div className="space-y-2 px-5 pt-5 sm:px-8">
           {call.noSignal && call.state === 'listening' && (
             <Notice tone="wait">
               No sound is reaching CareLoop. Check that the right microphone is selected and not muted.
@@ -322,14 +331,16 @@ export function CallSheet({ call, patientName }: { call: VoiceCall; patientName:
         </div>
       )}
 
-      <div className="grid lg:grid-cols-[1.55fr_1fr]">
-        <div className="px-5 py-4 sm:px-6">
-          <p className="label mb-1">Conversation</p>
-          <Transcript call={call} patientName={patientName} />
+      <div className="grid lg:grid-cols-[1.45fr_1fr]">
+        <div className="px-5 py-6 sm:px-8">
+          <h2 className="title text-[1.2rem] text-ink">Conversation</h2>
+          <div className="mt-1">
+            <Transcript call={call} patientName={patientName} />
+          </div>
         </div>
-        <aside className="border-t border-rule bg-well/40 px-5 py-4 sm:px-6 lg:border-l lg:border-t-0">
+        <aside className="border-t border-rule bg-paper px-5 py-6 sm:px-8 lg:border-l lg:border-t-0">
           <ConfirmationSlip call={call} />
-          <p className="label mb-3">What CareLoop is doing</p>
+          <h2 className="title mb-3.5 text-[1.2rem] text-ink">What CareLoop is doing</h2>
           <Worksheet lines={call.worksheet} />
         </aside>
       </div>

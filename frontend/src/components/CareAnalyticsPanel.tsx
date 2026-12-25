@@ -48,15 +48,15 @@ export function CareAnalyticsPanel({
     <Sheet
       title={title}
       action={
-        <div className="flex items-center gap-1" role="group" aria-label="Period">
+        <div className="flex items-center rounded-full bg-well p-1" role="group" aria-label="Period">
           {PERIODS.map((period) => (
             <button
               key={period}
               type="button"
               aria-pressed={days === period}
               onClick={() => setDays(period)}
-              className={`rounded-[3px] px-2.5 py-1 text-sm transition-colors ${
-                days === period ? 'bg-ink font-semibold text-sheet' : 'text-ink-2 hover:bg-well'
+              className={`rounded-full px-3.5 py-1.5 text-[0.95rem] font-semibold leading-tight transition-colors ${
+                days === period ? 'bg-sheet text-ink shadow-sm' : 'text-ink-2 hover:text-ink'
               }`}
             >
               {period} days

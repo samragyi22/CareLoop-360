@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AppointmentSlip } from '../components/AppointmentSlip';
+import { AppointmentSlip, SlipTime } from '../components/AppointmentSlip';
 import { DayPicker, OpenTimes, longDay } from '../components/SlotPicker';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -21,20 +21,21 @@ import type {
   ServiceRecord,
   TimeSlot,
 } from '../services/types';
-import { formatClock, formatLongDay, formatRelativeDay } from '../utils/format';
+import { formatLongDay } from '../utils/format';
 
 // Up to this many options are shown as rows to tap; beyond it a dropdown is easier to scan.
 const MAX_ROWS = 8;
 
-function TickBox({ checked }: { checked: boolean }) {
+// Round, because only one of the rows can be chosen.
+function ChoiceDot({ checked }: { checked: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`mt-[0.3rem] flex h-[1.15rem] w-[1.15rem] shrink-0 items-center justify-center rounded-[2px] border-[1.5px] bg-sheet ${
-        checked ? 'border-leaf text-leaf' : 'border-ink-3 text-transparent'
+      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+        checked ? 'border-brand bg-brand text-white' : 'border-rule-2 bg-sheet text-transparent'
       }`}
     >
-      <Check className="h-3.5 w-3.5" strokeWidth={3.2} />
+      <Check className="h-3.5 w-3.5" strokeWidth={3.8} />
     </span>
   );
 }
@@ -82,9 +83,9 @@ function Pick({
     return (
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <TickBox checked />
+          <ChoiceDot checked />
           <div className="min-w-0">
-            <p className="title text-[1.14rem] text-ink">{chosen.name}</p>
+            <p className="title text-[1.2rem] text-ink">{chosen.name}</p>
             {chosen.detail && <p className="mt-0.5 text-ink-2">{chosen.detail}</p>}
           </div>
         </div>
@@ -96,7 +97,7 @@ function Pick({
   }
 
   return (
-    <div role="radiogroup" aria-label={legend} className="space-y-2">
+    <div role="radiogroup" aria-label={legend} className="grid gap-2.5 sm:grid-cols-2">
       {choices.map((choice) => {
         const selected = choice.id === value;
         return (
@@ -106,13 +107,13 @@ function Pick({
             role="radio"
             aria-checked={selected}
             onClick={() => onPick(choice.id)}
-            className={`flex w-full items-start gap-3 rounded-[3px] border px-4 py-3.5 text-left transition-colors ${
-              selected ? 'border-leaf bg-leaf-wash' : 'border-rule-2 bg-sheet hover:border-ink'
+            className={`flex w-full items-start gap-3 rounded-control border-[1.5px] px-4 py-3.5 text-left transition-colors ${
+              selected ? 'border-brand bg-brand-wash' : 'border-rule-2 bg-sheet hover:border-brand'
             }`}
           >
-            <TickBox checked={selected} />
+            <ChoiceDot checked={selected} />
             <span className="min-w-0">
-              <span className="title block text-[1.14rem] text-ink">{choice.name}</span>
+              <span className="title block text-[1.12rem] text-ink">{choice.name}</span>
               {choice.detail && <span className="mt-0.5 block text-ink-2">{choice.detail}</span>}
             </span>
           </button>
@@ -145,26 +146,30 @@ function Step({
     <section
       ref={innerRef}
       aria-labelledby={`book-step-${number}`}
-      className={`grid scroll-mt-32 gap-x-8 gap-y-4 border-b border-rule md:grid-cols-[13rem_1fr] ${
+      className={`grid scroll-mt-32 gap-x-8 gap-y-4 border-b border-rule last:border-b-0 md:grid-cols-[15rem_1fr] ${
         waiting ? 'py-4' : 'py-6'
       }`}
     >
-      <div className="flex items-baseline gap-3">
+      <div className="flex items-start gap-3.5">
         <span
-          className={`num w-4 shrink-0 text-[0.95rem] ${
-            waiting ? 'text-ink-3' : state === 'done' ? 'text-leaf' : 'text-ink'
+          className={`title num flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[1.05rem] ${
+            waiting
+              ? 'bg-well text-ink-3'
+              : state === 'done'
+                ? 'bg-brand text-white'
+                : 'bg-patient text-ink'
           }`}
         >
           {number}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 pt-1">
           <h2
             id={`book-step-${number}`}
-            className={`title text-[1.28rem] ${waiting ? 'text-ink-3' : 'text-ink'}`}
+            className={`title text-[1.3rem] ${waiting ? 'text-ink-3' : 'text-ink'}`}
           >
             {question}
           </h2>
-          {hint && !waiting && <p className="mt-0.5 text-sm text-ink-3">{hint}</p>}
+          {hint && !waiting && <p className="mt-0.5 text-[0.95rem] text-ink-3">{hint}</p>}
         </div>
       </div>
       {!waiting && <div className="min-w-0">{children}</div>}
@@ -172,7 +177,7 @@ function Step({
   );
 }
 
-// What the request will look like once sent: the same token slip, not yet stamped by the clinic.
+// What the request will look like once sent: the same card, not yet confirmed by the clinic.
 function DraftSlip({
   clinic,
   doctor,
@@ -184,36 +189,29 @@ function DraftSlip({
   service: ServiceRecord;
   slot: TimeSlot;
 }) {
-  const clock = formatClock(slot.start, slot.timezone);
   const preparation = (service.preparationInstructions || '').trim();
   return (
-    <article className="slip flex" style={{ ['--tear' as string]: '6.6rem' }}>
-      <div className="flex w-[6.6rem] shrink-0 flex-col items-center justify-center px-2 py-5 text-center">
-        <span className="label">{formatRelativeDay(slot.start, slot.timezone)}</span>
-        <span className="num mt-1.5 text-[1.45rem] font-medium leading-none text-ink">
-          {clock.replace(/\s?(am|pm)/, '')}
-        </span>
-        <span className="label mt-1">{clock.slice(-2)}</span>
-      </div>
-      <div className="slip-tear min-w-0 flex-1 px-5 py-4">
+    <article className="slip">
+      <SlipTime at={slot.start} timezone={slot.timezone} />
+      <div className="min-w-0 flex-1 px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="title text-[1.18rem] text-ink">{service.name}</h3>
-            <p className="text-ink-2">
+            <h3 className="title text-[1.2rem] text-ink">{service.name}</h3>
+            <p className="mt-0.5 text-ink-2">
               {doctor.name}
               {doctor.specialty ? `, ${doctor.specialty}` : ''}
             </p>
-            <p className="text-sm text-ink-3">{clinic.name}</p>
+            <p className="text-[0.95rem] text-ink-3">{clinic.name}</p>
           </div>
           <Stamp tone="mute">Not sent yet</Stamp>
         </div>
-        <p className="num mt-2 text-[0.95rem] text-ink">{formatLongDay(slot.start, slot.timezone)}</p>
+        <p className="num mt-2 font-semibold text-ink">{formatLongDay(slot.start, slot.timezone)}</p>
         {service.durationMinutes > 0 && (
-          <p className="text-sm text-ink-3">About {service.durationMinutes} minutes</p>
+          <p className="text-[0.95rem] text-ink-3">About {service.durationMinutes} minutes</p>
         )}
         {preparation && (
-          <p className="mt-3 border-t border-dashed border-rule-2 pt-2.5 text-[0.95rem] text-ink-2">
-            <span className="label mr-2">Before you come</span>
+          <p className="mt-3 border-t border-rule pt-3 text-ink-2">
+            <span className="mr-2 font-semibold text-ink">Before you come</span>
             {preparation}
           </p>
         )}
@@ -264,6 +262,11 @@ export function PatientBook() {
   useEffect(() => {
     void loadClinics();
   }, [loadClinics]);
+
+  // With one clinic there is nothing to choose, so go straight to its doctors.
+  useEffect(() => {
+    if (clinics.length === 1) setClinicId(clinics[0]._id);
+  }, [clinics, clinicId]);
 
   useEffect(() => {
     setDoctorId('');
@@ -387,16 +390,16 @@ export function PatientBook() {
     return (
       <div>
         <PageHeader eyebrow="New appointment" title="Book a visit" />
-        <section className="sheet sheet-stack max-w-[42rem] px-5 py-7 sm:px-8">
-          <Stamp tone="good" large tilt className="animate-stamp">
+        <section className="sheet sheet-raised max-w-[46rem] !rounded-panel px-5 py-7 sm:p-9">
+          <Stamp tone="good" large className="animate-stamp">
             Request sent
           </Stamp>
-          <h2 className="title mt-5 text-[1.5rem] text-ink">
+          <h2 className="display mt-5 text-[2rem] text-ink">
             Your request is with {sent.clinicId?.name ?? 'the clinic'}
           </h2>
           <p className="mt-2 max-w-xl text-ink-2">
             The clinic still has to confirm this time, so please do not set out until they have. You
-            will see the stamp below change to “Confirmed” under My appointments.
+            will see the status below change to “Confirmed” under My appointments.
           </p>
           <div className="mt-6">
             <AppointmentSlip appointment={sent} />
@@ -422,7 +425,7 @@ export function PatientBook() {
       <p className="-mt-2 mb-6 text-ink-3">
         Rather say it than tap it?{' '}
         <Link to="/patient" className="link">
-          Call CareLoop from your home page
+          Ask the voice agent on your home page
         </Link>{' '}
         and ask for the same visit.
       </p>
@@ -444,7 +447,7 @@ export function PatientBook() {
           />
         )
       ) : (
-        <div className="max-w-[54rem] border-t border-rule">
+        <div className="sheet px-5 sm:px-8">
           <Step
             number={1}
             question="Which clinic?"
@@ -531,8 +534,8 @@ export function PatientBook() {
                   onReopen={() => setReopened(3)}
                 />
                 {preparation && (
-                  <p className="mt-3.5 border-t border-dashed border-rule-2 pt-2.5 text-[0.95rem] text-ink-2">
-                    <span className="label mr-2">Before you come</span>
+                  <p className="mt-4 text-ink-2">
+                    <span className="mr-2 font-semibold text-ink">Before you come</span>
                     {preparation}
                   </p>
                 )}

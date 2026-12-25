@@ -16,7 +16,10 @@ const PHONE_START_TIMEOUT_MS = 10_000;
 
 let wss: WebSocketServer | null = null;
 let phoneWss: WebSocketServer | null = null;
-const activeSessionsByPatient = new Map<string, VoiceSession>();
+// One conversation per patient with each agent. The two are independent: talking to the voice agent
+// does not block a phone call from the clinic, and a phone call does not end the conversation.
+const activeSessions = new Map<string, VoiceSession>();
+const sessionKey = (channel: 'BROWSER' | 'PHONE', patientId: string) => `${channel}:${patientId}`;
 
 export function getVoiceProviderReadiness(): {
   configured: boolean;
@@ -49,12 +52,13 @@ function refuse(socket: Duplex, status: string): void {
 }
 
 function track(session: VoiceSession): void {
-  activeSessionsByPatient.set(session.identity.patientId, session);
+  activeSessions.set(sessionKey(session.identity.channel, session.identity.patientId), session);
 }
 
 function onSessionClosed(ended: VoiceSession): void {
-  if (activeSessionsByPatient.get(ended.identity.patientId) === ended) {
-    activeSessionsByPatient.delete(ended.identity.patientId);
+  const key = sessionKey(ended.identity.channel, ended.identity.patientId);
+  if (activeSessions.get(key) === ended) {
+    activeSessions.delete(key);
   }
 }
 
@@ -63,11 +67,11 @@ function onSessionClosed(ended: VoiceSession): void {
 export function attachVoiceGateway(server: http.Server): void {
   wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
   phoneWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-  registerActiveCallCheck((patientId) => activeSessionsByPatient.has(patientId));
+  registerActiveCallCheck((patientId) => activeSessions.has(sessionKey('PHONE', patientId)));
 
   server.on('upgrade', (req, socket, head) => {
     const path = (req.url ?? '').split('?')[0];
-    if (activeSessionsByPatient.size >= MAX_CONCURRENT_SESSIONS) {
+    if (activeSessions.size >= MAX_CONCURRENT_SESSIONS) {
       refuse(socket, '503 Service Unavailable');
       return;
     }
@@ -126,8 +130,8 @@ export function attachVoiceGateway(server: http.Server): void {
           clearTimeout(authTimer);
           authenticated = true;
 
-          // Enforce one active live voice session per patient.
-          activeSessionsByPatient.get(identity.patientId)?.close('replaced_by_new_session');
+          // One conversation with the voice agent per patient.
+          activeSessions.get(sessionKey('BROWSER', identity.patientId))?.close('replaced_by_new_session');
 
           session = new VoiceSession(
             new BrowserTransport(ws),
@@ -211,7 +215,7 @@ export function attachVoiceGateway(server: http.Server): void {
       if (msg.event === 'start' && !session) {
         const identity = consumeVoiceTicket(msg.start?.customParameters?.token ?? '');
         const streamSid = msg.start?.streamSid;
-        if (!identity || !streamSid) {
+        if (!identity || identity.channel !== 'PHONE' || !streamSid) {
           void recordAuditLog({
             action: 'VOICE_WS_AUTH_REJECTED',
             resourceType: 'VOICE_SESSION',
@@ -221,7 +225,7 @@ export function attachVoiceGateway(server: http.Server): void {
           return;
         }
         clearTimeout(startTimer);
-        activeSessionsByPatient.get(identity.patientId)?.close('replaced_by_new_session');
+        activeSessions.get(sessionKey('PHONE', identity.patientId))?.close('replaced_by_new_session');
         session = new VoiceSession(
           new PhoneTransport(ws, streamSid),
           identity,
@@ -257,10 +261,10 @@ export function attachVoiceGateway(server: http.Server): void {
 }
 
 export async function closeVoiceGateway(): Promise<void> {
-  for (const session of activeSessionsByPatient.values()) {
+  for (const session of activeSessions.values()) {
     session.close('server_shutdown');
   }
-  activeSessionsByPatient.clear();
+  activeSessions.clear();
 
   for (const socketServer of [wss, phoneWss]) {
     if (socketServer) await new Promise<void>((resolve) => socketServer.close(() => resolve()));

@@ -10,7 +10,7 @@ const TONES: Record<BadgeTone, StampTone> = {
   neutral: 'mute',
 };
 
-// Statuses are shown as rubber stamps. Kept under its old name for the pages that already use it.
+// A stored status, shown as a tag in the colour of how it turned out.
 export function StatusPill({ label, tone = 'neutral' }: { label: string; tone?: BadgeTone }) {
   return <Stamp tone={TONES[tone]}>{label.replace(/_/g, ' ')}</Stamp>;
 }

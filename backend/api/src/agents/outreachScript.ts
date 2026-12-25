@@ -7,7 +7,7 @@ import { Escalation } from '../models/Escalation';
 import { Outreach, type IOutreach, type OutreachAttemptOutcome } from '../models/Outreach';
 import { recordAuditLog } from '../services/audit.service';
 import { say, sayWhen } from './phrases';
-import { leansYesNo, matchComprehension, matchYesNo, saysNothingMore } from './safety';
+import { isTooBriefToJudge, leansYesNo, matchComprehension, matchYesNo, saysNothingMore } from './safety';
 import { logEscalation, saveHealthUpdate } from './toolRegistry';
 import type { AgentContext, CompactAppointment, ReplyLanguage } from './types';
 
@@ -24,7 +24,6 @@ interface ScriptItem {
 
 type Stage =
   | 'IDENTITY'
-  | 'OFFER'
   | 'CHECK'
   | 'ASK_UNCLEAR'
   | 'REMINDER_CHECK'
@@ -39,10 +38,11 @@ export interface ScriptReply {
 
 
 export class OutreachScript {
-  private stage: Stage;
+  private stage: Stage = 'IDENTITY';
   private index = 0;
   private identityTries = 0;
   private repeats = 0;
+  private askedAgain = false;
   private questionIndex = 0;
   private answers: Array<{ question: string; answer: string }> = [];
   private flagged = false;
@@ -50,29 +50,24 @@ export class OutreachScript {
 
   private constructor(
     private readonly items: ScriptItem[],
-    private readonly outbound: boolean,
     private readonly patientFirstName: string
-  ) {
-    this.stage = outbound ? 'IDENTITY' : 'OFFER';
-  }
+  ) {}
 
-  // `outreachId` is set when the patient answered a specific ringing call. Without it, an inbound
-  // call still picks up anything the clinic has waiting.
-  // On a phone call (`everythingWaiting`) there is no screen to answer the next one from, so all
-  // waiting messages are delivered in the one call.
+  // Everything waiting is delivered in the one phone call, starting with the message it was placed for.
   static async load(params: {
     patientId: string;
     outreachId: string | null;
     patientFirstName: string;
-    everythingWaiting?: boolean;
   }): Promise<OutreachScript | null> {
-    const filter: Record<string, unknown> = { patientId: params.patientId, status: 'DUE' };
-    if (params.outreachId && !params.everythingWaiting) filter._id = params.outreachId;
-    const docs = await Outreach.find(filter)
-      .sort({ scheduledFor: 1 })
-      .limit(MAX_ITEMS_PER_CALL)
-      .populate('clinicId', 'name')
-      .populate('doctorId', 'name');
+    const waiting = (filter: Record<string, unknown>, limit: number) =>
+      Outreach.find({ ...filter, patientId: params.patientId, status: 'DUE' })
+        .sort({ scheduledFor: 1 })
+        .limit(limit)
+        .populate('clinicId', 'name')
+        .populate('doctorId', 'name');
+    const docs = params.outreachId ? await waiting({ _id: params.outreachId }, 1) : [];
+    const others = params.outreachId ? { _id: { $ne: params.outreachId } } : {};
+    docs.push(...(await waiting(others, MAX_ITEMS_PER_CALL - docs.length)));
     if (docs.length === 0) return null;
 
     const items: ScriptItem[] = [];
@@ -118,7 +113,7 @@ export class OutreachScript {
         appointment,
       });
     }
-    return new OutreachScript(items, Boolean(params.outreachId), params.patientFirstName);
+    return new OutreachScript(items, params.patientFirstName);
   }
 
   get active(): boolean {
@@ -138,36 +133,20 @@ export class OutreachScript {
     return this.items[this.index];
   }
 
-  private sender(item: ScriptItem): string {
-    return item.doctorName ? `${item.doctorName}, ${item.clinicName}` : item.clinicName;
+  // The clinic was named when the call opened, so a doctor's message is announced by name alone.
+  private sender(item: ScriptItem, lang: ReplyLanguage): string {
+    return item.doctorName ?? say.theClinic(lang);
   }
 
   async opening(lang: ReplyLanguage, ctx: AgentContext): Promise<string> {
-    if (this.outbound) {
-      await this.recordAttempt(this.item, 'ANSWERED', ctx);
-      return say.outboundIdentity({ clinic: this.item.clinicName, name: this.patientFirstName }, lang);
-    }
-    return say.messageOffer(
-      { name: this.patientFirstName, clinic: this.item.clinicName, count: this.items.length },
-      lang
-    );
+    await this.recordAttempt(this.item, 'ANSWERED', ctx);
+    return say.outboundIdentity({ clinic: this.item.clinicName, name: this.patientFirstName }, lang);
   }
 
-  // Returns null when the patient is not answering the script, so the turn is handled normally.
-  async handle(text: string, lang: ReplyLanguage, ctx: AgentContext): Promise<ScriptReply | null> {
+  async handle(text: string, lang: ReplyLanguage, ctx: AgentContext): Promise<ScriptReply> {
     switch (this.stage) {
       case 'IDENTITY':
         return this.handleIdentity(text, lang, ctx);
-      case 'OFFER': {
-        const answer = leansYesNo(text);
-        if (answer === 'YES') {
-          await this.recordAttempt(this.item, 'ANSWERED', ctx);
-          return { text: await this.deliver(lang, ctx) };
-        }
-        this.stage = 'DONE';
-        // "No" keeps the message waiting; anything else is a new request to deal with first.
-        return answer === 'NO' ? { text: say.offerDeclined(lang) } : null;
-      }
       case 'CHECK':
         return this.handleComprehension(text, lang, ctx);
       case 'ASK_UNCLEAR':
@@ -185,7 +164,7 @@ export class OutreachScript {
         }
         return this.finishFollowUp(lang, ctx);
       default:
-        return null;
+        return this.goodbye(lang);
     }
   }
 
@@ -200,7 +179,7 @@ export class OutreachScript {
 
   // The call ended. A message that was never fully delivered rings again later.
   async abandon(sessionId: string): Promise<void> {
-    if (this.stage === 'DONE' || this.stage === 'OFFER') return;
+    if (this.stage === 'DONE') return;
     const item = this.item;
     if (this.stage === 'FOLLOW_UP' || this.stage === 'FOLLOW_UP_EXTRA') {
       if (this.answers.length > 0) return; // partial answers are saved by the caller via salvage()
@@ -244,6 +223,7 @@ export class OutreachScript {
     const item = this.item;
     const { outreach } = item;
     this.repeats = 0;
+    this.askedAgain = false;
     ctx.state.workflowStep = 'DELIVERING_MESSAGE';
     ctx.emit({ type: 'agent', agent: 'FOLLOW_UP' });
     await Outreach.updateOne({ _id: outreach._id }, { $set: { deliveredAt: new Date() } });
@@ -253,7 +233,7 @@ export class OutreachScript {
       this.stage = 'FOLLOW_UP';
       this.questionIndex = 0;
       this.answers = [];
-      body = `${say.followUpIntro({ from: this.sender(item), count: outreach.questions.length }, lang)} ${outreach.questions[0]}`;
+      body = `${say.followUpIntro({ from: this.sender(item, lang), count: outreach.questions.length }, lang)} ${outreach.questions[0]}`;
       this.lastDelivery = outreach.questions[0];
     } else if (outreach.kind === 'APPOINTMENT_REMINDER' && item.appointment) {
       this.stage = 'REMINDER_CHECK';
@@ -275,8 +255,8 @@ export class OutreachScript {
       const message = outreach.message.replace(/\s+/g, ' ').trim();
       const read =
         outreach.kind === 'DOCTOR_REPLY'
-          ? say.doctorReply({ from: this.sender(item), question: item.question, message }, lang)
-          : say.instruction({ from: this.sender(item), message }, lang);
+          ? say.doctorReply({ from: this.sender(item, lang), question: item.question, message }, lang)
+          : say.instruction({ from: this.sender(item, lang), message }, lang);
       this.lastDelivery = read;
       body = `${read} ${say.comprehensionCheck(lang)}`;
     }
@@ -308,7 +288,11 @@ export class OutreachScript {
     }
     if (result === 'UNCLEAR' || result === 'REPEAT') {
       this.stage = 'ASK_UNCLEAR';
-      return { text: say.askWhatIsUnclear(this.item.clinicName, lang) };
+      return { text: say.askWhatIsUnclear(lang) };
+    }
+    if (isTooBriefToJudge(text) && !this.askedAgain) {
+      this.askedAgain = true;
+      return { text: say.comprehensionRecheck(lang) };
     }
     return this.sendForClarification(text, lang, ctx);
   }
@@ -330,7 +314,7 @@ export class OutreachScript {
       refId: item.outreach._id.toString(),
       label: `Delivered and understood: ${item.outreach.message.slice(0, 120)}`,
     });
-    return { text: `${say.acknowledged(item.clinicName, lang)} ${await this.next(lang, ctx)}` };
+    return this.next(say.acknowledged(lang), lang, ctx);
   }
 
   private async sendForClarification(
@@ -363,14 +347,14 @@ export class OutreachScript {
       refId: outreach._id.toString(),
       label: `Patient asked about the message: ${text.slice(0, 140)}`,
     });
-    return { text: `${say.clarificationSent(item.clinicName, lang)} ${await this.next(lang, ctx)}` };
+    return this.next(say.clarificationSent(lang), lang, ctx);
   }
 
   private async handleReminder(
     text: string,
     lang: ReplyLanguage,
     ctx: AgentContext
-  ): Promise<ScriptReply | null> {
+  ): Promise<ScriptReply> {
     const item = this.item;
     if (matchComprehension(text) === 'REPEAT' && this.repeats < MAX_REPEATS) {
       this.repeats += 1;
@@ -383,17 +367,29 @@ export class OutreachScript {
         comprehension: 'UNDERSTOOD',
         patientResponse: 'Said they will attend',
       });
-      return { text: `${say.reminderYes(lang)} ${await this.next(lang, ctx)}` };
+      return this.next(say.reminderYes(lang), lang, ctx);
     }
-    await this.close(item, ctx, {
-      status: 'ACKNOWLEDGED',
-      comprehension: 'UNDERSTOOD',
-      patientResponse: answer === 'NO' ? 'Said they cannot attend' : text.slice(0, 800),
+    if (answer === 'NONE' && isTooBriefToJudge(text) && !this.askedAgain) {
+      this.askedAgain = true;
+      return { text: say.reminderRecheck(lang) };
+    }
+    // "I cannot come", "Can I come at five instead?": the clinic sorts it out. This call never changes
+    // an appointment itself.
+    const escalation = await logEscalation(ctx, {
+      reasonCategory: 'BOOKING_ISSUE',
+      urgency: 'MEDIUM',
+      summary: 'Patient may not be able to keep the appointment CareLoop reminded them about.',
+      patientQuestion: text,
+      sourceOutreachId: item.outreach._id.toString(),
+      clinicId: this.clinicIdOf(item),
     });
-    this.stage = 'DONE';
-    ctx.state.workflowStep = 'IDLE';
-    // "Can I come at five instead?" is a request for the Appointment agent, not for this script.
-    return answer === 'NO' ? { text: say.reminderNo(lang) } : null;
+    await this.close(item, ctx, {
+      status: 'NEEDS_CLARIFICATION',
+      comprehension: 'UNDERSTOOD',
+      patientResponse: text.slice(0, 800),
+      resultEscalationId: escalation.id,
+    });
+    return this.next(say.reminderPassedOn(lang), lang, ctx);
   }
 
   private handleFollowUpAnswer(text: string, lang: ReplyLanguage): ScriptReply {
@@ -403,6 +399,7 @@ export class OutreachScript {
       return { text: `${say.repeating(lang)} ${questions[this.questionIndex]}` };
     }
     this.repeats = 0;
+    this.askedAgain = false;
     this.answers.push({ question: questions[this.questionIndex], answer: text.slice(0, 600) });
     this.questionIndex += 1;
     if (this.questionIndex < questions.length) {
@@ -428,18 +425,24 @@ export class OutreachScript {
       patientResponse: `${this.answers.length} answer(s) recorded`,
       healthUpdateId: update.id,
     });
-    return { text: `${say.followUpDone(item.clinicName, lang)} ${await this.next(lang, ctx)}` };
+    return this.next(say.followUpDone(lang), lang, ctx);
   }
 
-  private async next(lang: ReplyLanguage, ctx: AgentContext): Promise<string> {
+  // Moves on to the next waiting message, or ends the call: there is nothing else to do on it.
+  private async next(said: string, lang: ReplyLanguage, ctx: AgentContext): Promise<ScriptReply> {
     this.index += 1;
     if (this.index >= this.items.length) {
       this.stage = 'DONE';
       ctx.state.workflowStep = 'IDLE';
-      return say.anythingElse(lang);
+      const goodbye = this.goodbye(lang);
+      return { ...goodbye, text: `${said} ${goodbye.text}` };
     }
     await this.recordAttempt(this.item, 'ANSWERED', ctx);
-    return `${say.oneMoreMessage(lang)} ${await this.deliver(lang, ctx)}`;
+    return { text: `${said} ${say.oneMoreMessage(lang)} ${await this.deliver(lang, ctx)}` };
+  }
+
+  private goodbye(lang: ReplyLanguage): ScriptReply {
+    return { text: say.goodbye(this.patientFirstName, lang), endCall: true };
   }
 
   private clinicIdOf(item: ScriptItem): string {

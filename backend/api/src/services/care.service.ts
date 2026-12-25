@@ -22,7 +22,7 @@ import { Patient } from '../models/Patient';
 import { Task } from '../models/Task';
 import { User } from '../models/User';
 import { buildPaginationMeta, parsePagination } from '../utils/schedule';
-import { placeDueCalls } from '../voice/telephony';
+import { ringForMessage, type PhoneRing } from '../voice/telephony';
 import { recordAuditLog, type AuditEvent } from './audit.service';
 
 type RequestMeta = Pick<AuditEvent, 'ipAddress' | 'userAgent'>;
@@ -132,7 +132,6 @@ export async function respondToEscalation(
     escalation.responseOutreachId = call._id;
   }
   await escalation.save();
-  if (input.deliverByCall) void placeDueCalls(escalation.patientId.toString());
 
   await recordAuditLog({
     actorUserId,
@@ -235,7 +234,6 @@ export async function createOutreach(
     userAgent: meta.userAgent,
     metadata: { clinicId, kind: call.kind, category: call.category, scheduledFor: call.scheduledFor },
   });
-  if (startsNow) void placeDueCalls(input.patientId);
   return call.toObject();
 }
 
@@ -295,6 +293,14 @@ export async function cancelOutreach(
   return call;
 }
 
+// Rings the patient's phone for a message that is waiting, and says what happened.
+export async function ringOutreach(clinicId: string, outreachId: string): Promise<PhoneRing> {
+  assertObjectId(outreachId, 'call');
+  const call = await Outreach.findOne({ _id: outreachId, clinicId, status: 'DUE' }).select('patientId').lean();
+  if (!call) throw new AppError(409, 'This call is not waiting to be answered', 'INVALID_STATE_TRANSITION');
+  return ringForMessage(call.patientId.toString(), outreachId);
+}
+
 // A missed or confusing call can be tried again as a fresh one.
 export async function retryOutreach(
   actorUserId: string,
@@ -335,7 +341,6 @@ export async function retryOutreach(
     userAgent: meta.userAgent,
     metadata: { clinicId, previousOutreachId: outreachId },
   });
-  void placeDueCalls(previous.patientId.toString());
   return call.toObject();
 }
 
@@ -837,14 +842,8 @@ export async function getCareAnalytics(clinicId: string | null, days: number) {
 // --- The patient's own view ---------------------------------------------------------------------
 
 export async function listPatientOutreach(patientId: string) {
-  const [ringing, history] = await Promise.all([
-    Outreach.find({ patientId, status: 'DUE' })
-      .select('kind category scheduledFor clinicId doctorId attempts')
-      .populate('clinicId', 'name')
-      .populate('doctorId', 'name')
-      .sort({ scheduledFor: 1 })
-      .limit(5)
-      .lean(),
+  const [waiting, history] = await Promise.all([
+    Outreach.countDocuments({ patientId, status: 'DUE' }),
     Outreach.find({ patientId, status: { $in: ['ACKNOWLEDGED', 'COMPLETED', 'NEEDS_CLARIFICATION', 'MISSED'] } })
       .select('kind category message questions status deliveredAt scheduledFor clinicId doctorId patientResponse comprehension')
       .populate('clinicId', 'name')
@@ -853,34 +852,12 @@ export async function listPatientOutreach(patientId: string) {
       .limit(30)
       .lean(),
   ]);
-  // The words of a message are only ever read out on the call, after CareLoop has checked who is
-  // listening. A waiting or missed one is never sent to the screen.
+  // The words of a message are only ever read out on the phone, after CareLoop has checked who is
+  // listening. The app is told how many are waiting, and gets the text once it has been delivered.
   return {
-    ringing,
+    waiting,
     history: history.map((item) => (item.status === 'MISSED' ? { ...item, message: '', questions: [] } : item)),
   };
-}
-
-export async function declineOutreach(userId: string, patientId: string, outreachId: string, meta: RequestMeta) {
-  assertObjectId(outreachId, 'call');
-  const call = await Outreach.findOneAndUpdate(
-    { _id: outreachId, patientId, status: 'DUE' },
-    { $push: { attempts: { at: new Date(), outcome: 'DECLINED', voiceSessionId: null } } },
-    { new: true }
-  )
-    .select('_id status attempts')
-    .lean();
-  if (!call) throw new AppError(404, 'That call is no longer waiting', 'NOT_FOUND');
-  await recordAuditLog({
-    actorUserId: userId,
-    actorRole: 'PATIENT',
-    action: 'OUTREACH_DECLINED',
-    resourceType: 'OUTREACH',
-    resourceId: outreachId,
-    ipAddress: meta.ipAddress,
-    userAgent: meta.userAgent,
-  });
-  return call;
 }
 
 export async function getPatientCareRecord(patientId: string) {

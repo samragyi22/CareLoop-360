@@ -1,4 +1,5 @@
 import { Router, type Request, type RequestHandler } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { authenticate, authorizeRoles } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
@@ -10,7 +11,6 @@ import {
   cancelOutreach,
   createClinicTask,
   createOutreach,
-  declineOutreach,
   getCareAnalytics,
   getClinicCareSummary,
   getPatientCareRecord,
@@ -25,9 +25,11 @@ import {
   respondToEscalation,
   retryOutreach,
   revokeCaregiver,
+  ringOutreach,
   setClinicTaskStatus,
 } from '../services/care.service';
 import { asyncHandler } from '../utils/asyncHandler';
+import { ringOwnPhone } from '../voice/telephony';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid identifier');
 const phone = z.string().trim().regex(/^\+?[0-9\s\-()]{7,20}$/, 'Invalid phone number');
@@ -92,7 +94,11 @@ clinicCareRouter.post(
       req.body,
       meta(req)
     );
-    res.json({ success: true, data: { escalation } });
+    const phone =
+      req.body.deliverByCall && escalation.responseOutreachId
+        ? await ringOutreach(clinicOf(req), escalation.responseOutreachId.toString())
+        : null;
+    res.json({ success: true, data: { escalation, phone } });
   })
 );
 
@@ -131,7 +137,17 @@ clinicCareRouter.post(
   validate({ body: createOutreachSchema }),
   asyncHandler(async (req, res) => {
     const outreach = await createOutreach(req.user!.id, clinicOf(req), req.body, meta(req));
-    res.status(201).json({ success: true, data: { outreach } });
+    // `phone` tells the clinic whether the patient's phone is ringing and, if not, why.
+    const phone = outreach.status === 'DUE' ? await ringOutreach(clinicOf(req), outreach._id.toString()) : null;
+    res.status(201).json({ success: true, data: { outreach, phone } });
+  })
+);
+
+clinicCareRouter.post(
+  '/outreach/:outreachId/ring',
+  staff,
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: { phone: await ringOutreach(clinicOf(req), req.params.outreachId) } });
   })
 );
 
@@ -149,7 +165,8 @@ clinicCareRouter.post(
   staff,
   asyncHandler(async (req, res) => {
     const outreach = await retryOutreach(req.user!.id, clinicOf(req), req.params.outreachId, meta(req));
-    res.status(201).json({ success: true, data: { outreach } });
+    const phone = await ringOutreach(clinicOf(req), outreach._id.toString());
+    res.status(201).json({ success: true, data: { outreach, phone } });
   })
 );
 
@@ -260,12 +277,28 @@ patientCareRouter.get(
   })
 );
 
+// Each of these places a real phone call, so one account cannot keep pressing the button.
+const ownPhoneLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 6,
+  keyGenerator: (req) => (req as Request).user!.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'PHONE_RATE_LIMIT_EXCEEDED',
+      message: 'CareLoop has rung you several times in the last few minutes. Please try again a little later.',
+    },
+  },
+});
+
 patientCareRouter.post(
-  '/outreach/:outreachId/decline',
+  '/ring-my-phone',
   patient,
+  ownPhoneLimiter,
   asyncHandler(async (req, res) => {
-    const outreach = await declineOutreach(req.user!.id, patientOf(req), req.params.outreachId, meta(req));
-    res.json({ success: true, data: { outreach } });
+    res.json({ success: true, data: { phone: await ringOwnPhone(patientOf(req)) } });
   })
 );
 

@@ -1,29 +1,38 @@
-// The mark is the loop itself: a call goes out, care comes back round, and the red dot is the
-// follow-up that closes it.
-export function BrandMark({ className = 'h-7 w-7', onDark = false }: { className?: string; onDark?: boolean }) {
+// The mark is the loop itself: a call goes out, care comes back round, and the dot is the
+// follow-up that closes it. The ring takes the text colour, so it can also be used very large.
+export function BrandMark({
+  className = 'h-8 w-8 text-brand',
+  dot = 'fill-patient',
+}: {
+  className?: string;
+  dot?: string;
+}) {
   return (
     <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
       <path
-        d="M24.6 9.2A11 11 0 1 0 27 16"
-        stroke={onDark ? '#f4f0e6' : '#0b5d3b'}
-        strokeWidth="3.2"
+        d="M18.04 6.31A10.5 10.5 0 1 0 25.94 17.6"
+        stroke="currentColor"
+        strokeWidth="5"
         strokeLinecap="round"
       />
-      <circle cx="26.2" cy="9.6" r="3.1" fill="#c2401f" />
+      <circle cx="24.9" cy="9.9" r="3.2" className={dot} />
     </svg>
   );
 }
 
-export function BrandLogo({ subtitle, onDark = false }: { subtitle?: string; onDark?: boolean }) {
+// `onPanel` is for coloured panels, where the ring and the name are white.
+export function BrandLogo({ subtitle, onPanel = false }: { subtitle?: string; onPanel?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <BrandMark onDark={onDark} />
-      <div className="leading-none">
-        <span className={`title block text-[1.28rem] ${onDark ? 'text-paper' : 'text-ink'}`}>
+    <div className="flex items-center gap-2">
+      <BrandMark className={`h-9 w-9 shrink-0 ${onPanel ? 'text-white' : 'text-brand'}`} />
+      <div>
+        <span
+          className={`display block text-[1.4rem] !leading-none ${onPanel ? 'text-white' : 'text-ink'}`}
+        >
           CareLoop
         </span>
         {subtitle && (
-          <span className={`label mt-1 block ${onDark ? '!text-paper/60' : ''}`}>{subtitle}</span>
+          <span className={`label mt-1 block !leading-none ${onPanel ? 'text-white/75' : ''}`}>{subtitle}</span>
         )}
       </div>
     </div>

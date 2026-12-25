@@ -2,11 +2,12 @@
 // lists both series for the day under the pointer, and the same numbers as a table.
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-// Checked with the dataviz palette validator against the sheet surface (#fcfaf5): lightness band,
-// chroma floor, colour-blind separation and 3:1 contrast all pass.
+// Each series wears the colour of whoever placed the call: a deeper apricot for patients, cobalt for
+// CareLoop. Checked with the dataviz palette validator on white: lightness band, chroma floor,
+// colour-blind separation and 3:1 contrast all pass.
 const SERIES = [
-  { key: 'inbound', label: 'Patients called CareLoop', color: '#2f8f5f' },
-  { key: 'outbound', label: 'CareLoop called for the clinic', color: '#3b57b8' },
+  { key: 'inbound', label: 'Patients called CareLoop', color: '#e8703a' },
+  { key: 'outbound', label: 'CareLoop called for the clinic', color: '#2036d8' },
 ] as const;
 
 const HEIGHT = 190;
@@ -68,15 +69,15 @@ export function CallsChart({ series }: { series: CallsPoint[] }) {
   return (
     <figure>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-2">
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[0.95rem] text-ink-2">
           {SERIES.map((s) => (
             <li key={s.key} className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: s.color }} aria-hidden="true" />
+              <span className="h-3 w-3 rounded-full" style={{ background: s.color }} aria-hidden="true" />
               {s.label}
             </li>
           ))}
         </ul>
-        <button type="button" className="link text-sm" onClick={() => setAsTable((v) => !v)}>
+        <button type="button" className="link text-[0.95rem]" onClick={() => setAsTable((v) => !v)}>
           {asTable ? 'Show as chart' : 'Show as table'}
         </button>
       </div>
@@ -115,10 +116,10 @@ export function CallsChart({ series }: { series: CallsPoint[] }) {
                   x2={width - PAD.right}
                   y1={y(tick) + 0.5}
                   y2={y(tick) + 0.5}
-                  stroke={tick === 0 ? '#b8ae96' : '#e6dfcf'}
+                  stroke={tick === 0 ? 'var(--color-rule-2)' : 'var(--color-rule)'}
                   strokeWidth={1}
                 />
-                <text x={PAD.left - 8} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="#787263" className="num">
+                <text x={PAD.left - 8} y={y(tick) + 4} textAnchor="end" fontSize="12" fill="var(--color-ink-3)" className="num">
                   {tick}
                 </text>
               </g>
@@ -146,7 +147,7 @@ export function CallsChart({ series }: { series: CallsPoint[] }) {
                     />
                   )}
                   {i % labelEvery === 0 && (
-                    <text x={cx} y={HEIGHT - 8} textAnchor="middle" fontSize="11" fill="#787263">
+                    <text x={cx} y={HEIGHT - 8} textAnchor="middle" fontSize="12" fill="var(--color-ink-3)">
                       {shortDate(d.date)}
                     </text>
                   )}
@@ -177,7 +178,7 @@ export function CallsChart({ series }: { series: CallsPoint[] }) {
 
           {hovered && active !== null && (
             <div
-              className="sheet pointer-events-none absolute top-1 z-10 w-56 px-3 py-2 text-sm shadow-[2px_2px_0_0_var(--color-rule)]"
+              className="sheet sheet-raised pointer-events-none absolute top-1 z-10 w-56 !rounded-control px-4 py-3 text-[0.95rem]"
               style={{
                 left: Math.min(Math.max(PAD.left + band * active + band / 2 - 112, 0), width - 224),
               }}
@@ -185,8 +186,8 @@ export function CallsChart({ series }: { series: CallsPoint[] }) {
               <p className="label">{shortDate(hovered.date)}</p>
               {SERIES.map((s) => (
                 <p key={s.key} className="mt-1 flex items-baseline gap-2">
-                  <span className="h-0.5 w-3 shrink-0 self-center" style={{ background: s.color }} aria-hidden="true" />
-                  <span className="num font-medium text-ink">{hovered[s.key]}</span>
+                  <span className="h-3 w-3 shrink-0 self-center rounded-full" style={{ background: s.color }} aria-hidden="true" />
+                  <span className="num font-semibold text-ink">{hovered[s.key]}</span>
                   <span className="text-ink-3">{s.key === 'inbound' ? 'from patients' : 'for the clinic'}</span>
                 </p>
               ))}

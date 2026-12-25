@@ -1,9 +1,16 @@
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { BrandLogo } from './BrandLogo';
+import { BrandLogo, BrandMark } from './BrandLogo';
 
-// Sign-in and sign-up share one frame: the form on paper, and beside it a single plain statement
-// of what the product does.
+const PROMISES = [
+  'Answers in Hindi, English and Hinglish.',
+  'Books, moves and reminds, and checks the clinic’s records afterwards.',
+  'Medical decisions stay with the doctor, always.',
+];
+
+// Sign-in and sign-up share one frame: the form, and beside it a single plain statement of what
+// the product does, with the loop behind it.
 export function AuthFrame({
   eyebrow,
   title,
@@ -18,33 +25,40 @@ export function AuthFrame({
   footer: ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+    <div className="grid min-h-screen bg-sheet lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col px-5 py-7 sm:px-10">
         <Link to="/" aria-label="CareLoop home" className="self-start">
           <BrandLogo />
         </Link>
-        <div className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col justify-center py-10">
+        <div className="mx-auto flex w-full max-w-[27rem] flex-1 flex-col justify-center py-10">
           <p className="label">{eyebrow}</p>
-          <h1 className="title mt-2 text-[2.1rem] text-ink">{title}</h1>
-          <p className="mt-2 text-ink-2">{lede}</p>
-          <div className="mt-7">{children}</div>
-          <div className="mt-7 border-t border-rule pt-5 text-[0.95rem] text-ink-2">{footer}</div>
+          <h1 className="display mt-2 text-[2.6rem] text-ink">{title}</h1>
+          <p className="mt-3 text-ink-2">{lede}</p>
+          <div className="mt-8">{children}</div>
+          <div className="mt-8 text-ink-2">{footer}</div>
         </div>
       </div>
 
-      <aside className="relative hidden overflow-hidden bg-spine text-paper lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <p className="label !text-paper/55">Voice-first care coordination</p>
-        <div>
-          <p className="display text-[3.1rem] leading-[1.04]">
-            Care that picks up the phone.
-          </p>
-          <p className="mt-4 font-display text-[1.5rem] text-paper/80">बोलिए, क्लिनिक सुन रहा है।</p>
+      <aside className="hidden p-4 pl-0 lg:block">
+        <div className="on-brand relative flex h-full flex-col justify-between overflow-hidden rounded-panel bg-brand p-12 text-white">
+          <BrandMark
+            className="pointer-events-none absolute -right-52 -top-40 h-[52rem] w-[52rem] text-white/[0.08]"
+            dot="fill-patient"
+          />
+          <p className="label relative text-white/80">Voice-first care coordination</p>
+          <div className="relative">
+            <p className="display text-[3.6rem] xl:text-[4.2rem]">Care that picks up the phone.</p>
+            <p className="display mt-5 text-[1.9rem] !leading-snug text-patient">बोलिए, क्लिनिक सुन रहा है।</p>
+            <ul className="mt-10 space-y-3 text-[1.05rem] text-white/90">
+              {PROMISES.map((line) => (
+                <li key={line} className="flex gap-3">
+                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-patient" strokeWidth={3} aria-hidden="true" />
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <ul className="space-y-2 border-t border-paper/20 pt-5 text-paper/75">
-          <li>Answers in Hindi, English and Hinglish.</li>
-          <li>Books, moves and reminds — and checks the clinic’s records afterwards.</li>
-          <li>Medical decisions stay with the doctor, always.</li>
-        </ul>
       </aside>
     </div>
   );
