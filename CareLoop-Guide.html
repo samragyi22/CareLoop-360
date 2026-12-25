@@ -520,7 +520,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       ? [['Overview'], ['Clinics'], ['People'], ['Escalations'], ['Audit log']]
       : [['Today'], ['Response queue', opts.queue ?? 1], ['Calls & follow-ups', opts.calls ?? 0, true], ['Appointments'], ['Patients']];
     return `<div class="m-spine ${opts.admin ? 'admin' : ''}">${LOGO}
-      <div class="ctx">${opts.admin ? 'Admin office' : 'Sanjeevani Family Clinic'}</div>
+      <div class="ctx">${opts.admin ? 'Admin office' : 'City Health Clinic'}</div>
       ${items.map(([label, count, red]) => `<${opts.clickable === label ? 'button data-go' : 'span'} class="item ${label === now ? 'now' : ''}">${label}${count ? `<span class="badge ${red ? 'red' : ''}">${count}</span>` : ''}</${opts.clickable === label ? 'button' : 'span'}>`).join('')}
       ${opts.admin ? '' : '<span class="m-label hide-s">Clinic set-up</span><span class="item hide-s">Doctors</span><span class="item hide-s">Services</span><span class="item hide-s">Consulting hours</span>'}
     </div>`;
@@ -644,7 +644,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
   }
 
   /* ---------- The nine steps ---------- */
-  const FIRST = 'Namaste, main CareLoop bol rahi hoon, Sanjeevani Family Clinic ki taraf se. Kya meri baat Asha se ho rahi hai?';
+  const FIRST = 'Namaste, main CareLoop bol rahi hoon, City Health Clinic ki taraf se. Kya meri baat Asha se ho rahi hai?';
   const STEPS = [
     {
       desk: 'Patient', nav: 'Sign in', addr: 'careloop / sign in',
@@ -662,7 +662,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
             <p class="m-label" style="margin-top:1.5em">Demo accounts</p>
             <div class="m-sheet" style="margin-top:.4em">
               <div class="m-row"><div><b>Patient</b><div class="m-muted">Asha Verma</div></div><button class="m-btn hot" data-go>Sign in as</button></div>
-              <div class="m-row"><div><b>Clinic desk</b><div class="m-muted">Sanjeevani Family Clinic</div></div><span class="m-btn">Sign in as</span></div>
+              <div class="m-row"><div><b>Clinic desk</b><div class="m-muted">City Health Clinic</div></div><span class="m-btn">Sign in as</span></div>
               <div class="m-row"><div><b>Admin</b><div class="m-muted">Kavya Reddy</div></div><span class="m-btn">Sign in as</span></div>
             </div>
           </div>
@@ -679,7 +679,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       why: ['It asks who it is speaking to before it says anything else.', 'It asks the doctor’s questions exactly as the doctor wrote them.', 'It writes down the answers and never comments on them.'],
       build(screen, ctx) {
         screen.innerHTML = `<div class="view m-pad" style="display:grid;grid-template-columns:auto 1fr;gap:2em;align-items:center;min-height:33rem" data-wrap>
-          <div class="phone ringing"><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for Sanjeevani Family Clinic</div>
+          <div class="phone ringing"><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for City Health Clinic</div>
             <div class="keys"><button style="background:var(--signal)" aria-label="Decline" disabled>✕</button><button class="hot" style="background:#2f8f5f" data-go aria-label="Answer the call">${PHONE_ICON}</button></div></div>
           <div><div class="m-h1" style="font-size:1.7em">Asha’s phone is ringing.</div><p class="m-muted" style="margin-top:.5em;max-width:26em">This is the calling agent. Anything the clinic sends to a patient arrives this way, as an ordinary phone call. No app is needed to answer it.</p></div>
         </div>`;
@@ -690,7 +690,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
           playCall(holder, [
             { careloop: FIRST },
             { you: 'Haan, main Asha bol rahi hoon' },
-            { agent: 'Follow-up agent', work: 'Started the check-in from Sanjeevani Family Clinic' },
+            { agent: 'Follow-up agent', work: 'Started the check-in from City Health Clinic' },
             { careloop: 'Dr. Ananya Mehta ne mujhse aapka haal poochne ko kaha hai. Mere paas 2 chhote sawal hain. Aapka bukhar ab kaisa hai?' },
             { you: 'Bukhar ab nahi hai, bas thodi kamzori hai' },
             { careloop: 'Kya aap dawai samay par le pa rahi hain?' },
@@ -698,7 +698,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
             { careloop: 'Shukriya. Kya aap doctor ko aur kuch batana chahenge?' },
             { you: 'Nahi, bas' },
             { agent: 'Follow-up agent', work: 'Saved both answers to Asha’s chart' },
-            { careloop: 'Shukriya. Maine aapke jawab Sanjeevani Family Clinic ko bhej diye hain, aur doctor unhe dekhenge. Apna dhyan rakhiye, Asha. Namaste.' },
+            { careloop: 'Shukriya. Maine aapke jawab City Health Clinic ko bhej diye hain, aur doctor unhe dekhenge. Apna dhyan rakhiye, Asha. Namaste.' },
           ], ctx.done);
         };
       },
@@ -731,8 +731,8 @@ npm run dev               # the app, on http://localhost:5173</pre>
             { careloop: 'Dr. Ananya Mehta kal 5:00 PM, 5:30 PM aur 6:00 PM par available hain, aur baad ke time bhi hain. Aapko kaunsa time theek rahega?' },
             { you: '5:30 wala' },
             { agent: 'Appointment agent', work: 'Held 5:30 pm and read it back for a yes' },
-            { slip: { time: '5:30', day: 'Tomorrow', what: 'General Consultation', who: 'Dr. Ananya Mehta · Sanjeevani Family Clinic' } },
-            { careloop: 'Confirm kar lijiye: Sanjeevani Family Clinic mein Dr. Ananya Mehta ke saath General Consultation, kal 5:30 PM. Kya main ise book kar doon?' },
+            { slip: { time: '5:30', day: 'Tomorrow', what: 'General Consultation', who: 'Dr. Ananya Mehta · City Health Clinic' } },
+            { careloop: 'Confirm kar lijiye: City Health Clinic mein Dr. Ananya Mehta ke saath General Consultation, kal 5:30 PM. Kya main ise book kar doon?' },
             { you: 'Haan, book kar do' },
             { clearSlip: true },
             { agent: 'Appointment agent', work: 'Saved the appointment request' },
@@ -755,10 +755,10 @@ npm run dev               # the app, on http://localhost:5173</pre>
         playCall(home, [
           { you: 'Kya main dawai khali pet le sakti hoon?' },
           { agent: 'Intake agent', work: 'Question added to the clinic’s response queue' },
-          { careloop: 'Main khud medical sawalon ka jawab nahi de sakti, isliye maine aapka sawal Sanjeevani Family Clinic ko bhej diya hai. Jab doctor jawab denge, main aapko padh kar suna doongi.' },
+          { careloop: 'Main khud medical sawalon ka jawab nahi de sakti, isliye maine aapka sawal City Health Clinic ko bhej diya hai. Jab doctor jawab denge, main aapko padh kar suna doongi.' },
           { you: 'Mujhe do din se khansi hai' },
           { agent: 'Intake agent', work: 'Health update added to the patient’s timeline' },
-          { careloop: 'Batane ke liye shukriya. Maine yeh Sanjeevani Family Clinic ke liye note kar liya hai. Main khud medical salah nahi de sakti.' },
+          { careloop: 'Batane ke liye shukriya. Maine yeh City Health Clinic ke liye note kar liya hai. Main khud medical salah nahi de sakti.' },
           { you: 'Bye' },
           { careloop: 'Apna dhyan rakhiye, Asha. Namaste.' },
         ], async () => {
@@ -778,7 +778,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       why: ['“Today” shows the day’s visits, what is waiting for a person, and what patients reported.', 'The visit Asha booked by voice is under Appointments as “Requested”. Open it and click Confirm.', 'Clicking a patient’s name opens their chart.'],
       build(screen, ctx) {
         screen.innerHTML = `<div class="view m-console">${spine('Today', { clickable: 'Response queue', queue: 1 })}
-          <div class="m-pad"><p class="m-label">Today</p><div class="m-h1" style="font-size:1.8em">Today at Sanjeevani Family Clinic</div>
+          <div class="m-pad"><p class="m-label">Today</p><div class="m-h1" style="font-size:1.8em">Today at City Health Clinic</div>
             <div class="m-tally"><div><span class="m-label">Visits today</span><strong>3</strong></div><div><span class="m-label">Waiting for you to confirm</span><strong>1</strong></div><div><span class="m-label">Questions to answer</span><strong class="red">1</strong></div><div><span class="m-label">Patient updates to read</span><strong>2</strong></div></div>
             <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:1.2em">
               <div class="m-sheet"><header><span class="m-h2">Today’s sheet</span></header>
@@ -835,7 +835,7 @@ npm run dev               # the app, on http://localhost:5173</pre>
       why: ['It checks who answered before it reads anything.', 'It reads the doctor’s words exactly, then asks whether they were understood.', 'If the patient has a question, CareLoop does not answer it. It goes back to the clinic’s queue.'],
       build(screen, ctx) {
         screen.innerHTML = `<div class="view m-pad" style="display:grid;grid-template-columns:auto 1fr;gap:2em;align-items:center;min-height:33rem" data-wrap>
-          <div class="phone ringing" data-phone><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for Sanjeevani Family Clinic</div>
+          <div class="phone ringing" data-phone><span class="m-label" style="color:rgba(244,240,230,.6)">Incoming call</span><div class="who">CareLoop</div><div style="opacity:.75">for City Health Clinic</div>
             <div class="keys"><button style="background:var(--signal)" aria-label="Decline" disabled>✕</button><button class="hot" style="background:#2f8f5f" data-go aria-label="Answer the call">${PHONE_ICON}</button></div></div>
           <div data-side><div class="m-h1" style="font-size:1.7em">Asha’s phone is ringing.</div><p class="m-muted" style="margin-top:.5em;max-width:26em">The doctor replied a moment ago. CareLoop is calling to read the reply to her.</p></div>
         </div>`;
@@ -848,16 +848,16 @@ npm run dev               # the app, on http://localhost:5173</pre>
             { careloop: FIRST },
             { you: 'Haan' },
             { agent: 'Follow-up agent', work: 'Read the clinic’s message exactly as written' },
-            { careloop: 'Aapne poocha tha: Kya main dawai khali pet le sakti hoon? Sanjeevani Family Clinic ka jawab hai: Dawai hamesha khana khane ke baad lein. Khali pet na lein. Kya aapko yeh samajh aa gaya, ya main dobara bataoon?' },
+            { careloop: 'Aapne poocha tha: Kya main dawai khali pet le sakti hoon? City Health Clinic ka jawab hai: Dawai hamesha khana khane ke baad lein. Khali pet na lein. Kya aapko yeh samajh aa gaya, ya main dobara bataoon?' },
             { you: [
               { text: 'Samajh gayi', then: [
                 { agent: 'Follow-up agent', work: 'Marked as heard and understood' },
-                { careloop: 'Shukriya. Maine Sanjeevani Family Clinic ko bata diya hai ki aapko sandesh mil gaya. Apna dhyan rakhiye, Asha. Namaste.' },
+                { careloop: 'Shukriya. Maine City Health Clinic ko bata diya hai ki aapko sandesh mil gaya. Apna dhyan rakhiye, Asha. Namaste.' },
                 { work: 'The clinic now sees: Heard and understood', verified: true },
               ] },
               { text: 'Lekin kitne din tak leni hai?', then: [
                 { agent: 'Follow-up agent', work: 'Sent the patient’s question back to the clinic' },
-                { careloop: 'Main iska jawab khud nahi de sakti, isliye maine aapka sawal Sanjeevani Family Clinic ko bhej diya hai. Clinic se koi aapko jawab dega.' },
+                { careloop: 'Main iska jawab khud nahi de sakti, isliye maine aapka sawal City Health Clinic ko bhej diya hai. Clinic se koi aapko jawab dega.' },
                 { work: 'The clinic now sees: Patient had a question', verified: true },
               ] },
             ] },

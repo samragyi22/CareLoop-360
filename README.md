@@ -86,7 +86,7 @@ The API reads `backend/api/.env` (not `backend/.env`). Generate JWT secrets with
 | Desk | Email | Password |
 | --- | --- | --- |
 | Patient (Asha Verma) | `asha@careloop.demo` | `CareLoop@2026` |
-| Clinic staff (Sanjeevani Family Clinic) | `frontdesk.sanjeevani@careloop.demo` | `CareLoop@2026` |
+| Clinic staff (City Health Clinic) | `frontdesk.sanjeevani@careloop.demo` | `CareLoop@2026` |
 | Admin | `admin@careloop.demo` | `CareLoop@2026` |
 
 In development the sign-in page has one-click buttons for these. `npm run seed -- --reset` rebuilds
@@ -94,8 +94,8 @@ the demo data; it only ever touches records owned by `@careloop.demo` accounts. 
 deployment create the first admin with `npm run create-admin` instead.
 
 Patients are only ever offered **verified** clinics, by the voice agent and on the booking page. The
-demo has two clinics, and only Sanjeevani is verified, so every visit a patient books appears at the
-clinic desk above. Sanjeevani has six doctors: general medicine, skin, children, diabetes, lungs and
+demo has two clinics, and only City Health Clinic is verified, so every visit a patient books appears
+at the clinic desk above. It has six doctors: general medicine, skin, children, diabetes, lungs and
 heart. The other clinic, Aarogya Heart & Diabetes Centre, waits as *Pending* in the admin office:
 verify it there to offer its doctors as well (its desk is `desk.aarogya@careloop.demo`).
 

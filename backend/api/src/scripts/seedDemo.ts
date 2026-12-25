@@ -40,7 +40,7 @@ const DAY = 24 * HOUR;
 
 const CLINICS = [
   {
-    name: 'Sanjeevani Family Clinic',
+    name: 'City Health Clinic',
     verificationStatus: 'VERIFIED' as const,
     address: {
       street: '14, 12th Main Road, Indiranagar',
@@ -49,7 +49,7 @@ const CLINICS = [
       postalCode: '560038',
       country: 'India',
     },
-    contactDetails: { phone: '+91 80 4123 9900', email: 'frontdesk@sanjeevani.demo' },
+    contactDetails: { phone: '+91 80 4123 9900', email: 'frontdesk@cityhealth.demo' },
     staff: { name: 'Nisha Thomas', email: `frontdesk.sanjeevani${DEMO_DOMAIN}` },
     doctors: [
       { name: 'Dr. Ananya Mehta', specialty: 'General Medicine' },
@@ -165,11 +165,23 @@ const PATIENTS = [
 ];
 
 async function removeDemoData(): Promise<void> {
-  const users = await User.find({ email: { $regex: `${DEMO_DOMAIN.replace('.', '\\.')}$` } }).select('_id').lean();
+  const users = await User.find({ email: { $regex: `${DEMO_DOMAIN.replace('.', '\\.')}$` } })
+    .select('_id clinicId')
+    .lean();
   const userIds = users.map((u) => u._id);
   const patients = await Patient.find({ userId: { $in: userIds } }).select('_id').lean();
   const patientIds = patients.map((p) => p._id);
-  const clinics = await Clinic.find({ name: { $in: CLINICS.map((c) => c.name) } }).select('_id').lean();
+  // Also found through the demo staff, so a clinic seeded under an earlier name is not left behind.
+  // Its ".demo" address keeps a real clinic that a demo account was moved to out of this.
+  const staffedIds = users.flatMap((u) => (u.clinicId ? [u.clinicId] : []));
+  const clinics = await Clinic.find({
+    $or: [
+      { name: { $in: CLINICS.map((c) => c.name) } },
+      { _id: { $in: staffedIds }, 'contactDetails.email': /\.demo$/ },
+    ],
+  })
+    .select('_id')
+    .lean();
   const clinicIds = clinics.map((c) => c._id);
   const doctors = await Doctor.find({ clinicId: { $in: clinicIds } }).select('_id').lean();
 
@@ -316,21 +328,21 @@ async function main(): Promise<void> {
     patients.push({ userId: user._id.toString(), patientId: patient._id.toString(), name: spec.name });
   }
 
-  const [sanjeevani] = built;
+  const [cityHealth] = built;
   const [asha, imran, lakshmi, gurpreet] = patients;
-  const mehta = sanjeevani.doctors[0];
-  const kapoor = sanjeevani.doctors[1];
-  const siddiqui = sanjeevani.doctors[2];
-  const consult = sanjeevani.services.find((s) => s.name === 'General Consultation')!;
-  const sugar = sanjeevani.services.find((s) => s.name === 'Fasting Blood Sugar Test')!;
-  const skin = sanjeevani.services.find((s) => s.name === 'Skin Consultation')!;
-  const child = sanjeevani.services.find((s) => s.name === 'Child Health Check-up')!;
+  const mehta = cityHealth.doctors[0];
+  const kapoor = cityHealth.doctors[1];
+  const siddiqui = cityHealth.doctors[2];
+  const consult = cityHealth.services.find((s) => s.name === 'General Consultation')!;
+  const sugar = cityHealth.services.find((s) => s.name === 'Fasting Blood Sugar Test')!;
+  const skin = cityHealth.services.find((s) => s.name === 'Skin Consultation')!;
+  const child = cityHealth.services.find((s) => s.name === 'Child Health Check-up')!;
 
   // A visit Asha has already had, which today's follow-up refers back to.
   const lastVisit = zonedDateTimeToUtc(localDate(TZ, -4), '10:30', TZ);
   await Appointment.create({
     patientId: asha.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     doctorId: mehta.id,
     serviceId: consult.id,
     appointmentDate: lastVisit,
@@ -351,15 +363,15 @@ async function main(): Promise<void> {
     confirm: boolean,
     hint?: string
   ) => {
-    const slot = await firstOpenSlot(doctor.id, sanjeevani.clinicId, service.durationMinutes, dayOffset, hint);
+    const slot = await firstOpenSlot(doctor.id, cityHealth.clinicId, service.durationMinutes, dayOffset, hint);
     const appt = await requestPatientAppointment(
       patient.userId,
       patient.patientId,
-      { clinicId: sanjeevani.clinicId, doctorId: doctor.id, serviceId: service.id, appointmentDate: slot.start, timezone: TZ, reason },
+      { clinicId: cityHealth.clinicId, doctorId: doctor.id, serviceId: service.id, appointmentDate: slot.start, timezone: TZ, reason },
       META
     );
     if (confirm) {
-      await updateClinicAppointmentStatus(sanjeevani.staffId, sanjeevani.clinicId, appt._id.toString(), { status: 'CONFIRMED' }, META);
+      await updateClinicAppointmentStatus(cityHealth.staffId, cityHealth.clinicId, appt._id.toString(), { status: 'CONFIRMED' }, META);
     }
     return appt;
   };
@@ -375,7 +387,7 @@ async function main(): Promise<void> {
   // What CareLoop has already heard and passed on.
   await HealthUpdate.create({
     patientId: asha.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     source: 'VOICE_CALL',
     summary: 'Bukhar kal raat se nahi aaya, lekin kamzori abhi bhi hai aur bhookh kam lag rahi hai.',
     symptoms: [
@@ -387,7 +399,7 @@ async function main(): Promise<void> {
   });
   await Escalation.create({
     patientId: asha.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     voiceSessionId: 'seed-call-asha-1',
     reasonCategory: 'CLINICAL_QUESTION',
     urgency: 'MEDIUM',
@@ -398,7 +410,7 @@ async function main(): Promise<void> {
   });
   await Escalation.create({
     patientId: gurpreet.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     voiceSessionId: 'seed-call-gurpreet-1',
     reasonCategory: 'STAFF_REQUEST',
     urgency: 'LOW',
@@ -409,7 +421,7 @@ async function main(): Promise<void> {
   });
   await Interaction.create({
     patientId: asha.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     voiceSessionId: 'seed-call-asha-1',
     direction: 'INBOUND',
     startedAt: new Date(Date.now() - 20 * HOUR),
@@ -435,9 +447,9 @@ async function main(): Promise<void> {
   const now = new Date();
   await Outreach.create({
     patientId: asha.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     doctorId: mehta.id,
-    createdByUserId: sanjeevani.staffId,
+    createdByUserId: cityHealth.staffId,
     kind: 'FOLLOW_UP',
     category: 'GENERAL',
     questions: ['Aapka bukhar ab kaisa hai?', 'Kya aap dawai samay par le pa rahi hain?'],
@@ -447,9 +459,9 @@ async function main(): Promise<void> {
   });
   await Outreach.create({
     patientId: gurpreet.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     doctorId: mehta.id,
-    createdByUserId: sanjeevani.staffId,
+    createdByUserId: cityHealth.staffId,
     kind: 'INSTRUCTION',
     category: 'MEDICATION',
     message: 'Please continue the blood pressure tablet once every morning after breakfast, and note your reading each evening.',
@@ -459,12 +471,12 @@ async function main(): Promise<void> {
     attempts: [{ at: new Date(now.getTime() - 3 * DAY), outcome: 'DECLINED', voiceSessionId: null }],
   });
   await Task.create({
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     patientId: gurpreet.patientId,
     title: 'Phone Gurpreet about his blood pressure tablets',
     note: 'CareLoop could not reach him for three days.',
     dueAt: new Date(now.getTime() + 6 * HOUR),
-    createdByUserId: sanjeevani.staffId,
+    createdByUserId: cityHealth.staffId,
   });
 
   // A fortnight of earlier calls, so the figures and charts have something to show on day one.
@@ -489,7 +501,7 @@ async function main(): Promise<void> {
       const saves = outcome?.startsWith('APPOINTMENT_') ?? false;
       return {
         patientId: who.patientId,
-        clinicId: sanjeevani.clinicId,
+        clinicId: cityHealth.clinicId,
         voiceSessionId: `seed-history-${index}`,
         direction,
         startedAt,
@@ -516,9 +528,9 @@ async function main(): Promise<void> {
   const delivered = (daysAgo: number) => zonedDateTimeToUtc(localDate(TZ, -daysAgo), '16:05', TZ);
   await Outreach.create({
     patientId: imran.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     doctorId: kapoor.id,
-    createdByUserId: sanjeevani.staffId,
+    createdByUserId: cityHealth.staffId,
     kind: 'INSTRUCTION',
     category: 'MEDICATION',
     message: 'Apply the cream in a thin layer twice a day, morning and night, for seven days. Stop and call us if the skin burns.',
@@ -532,7 +544,7 @@ async function main(): Promise<void> {
   });
   const checkIn = await HealthUpdate.create({
     patientId: lakshmi.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     source: 'FOLLOW_UP_CALL',
     summary: 'No fever after the vaccine. The arm was sore for a day. She is eating and sleeping normally.',
     answers: [
@@ -545,9 +557,9 @@ async function main(): Promise<void> {
   });
   await Outreach.create({
     patientId: lakshmi.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     doctorId: siddiqui.id,
-    createdByUserId: sanjeevani.staffId,
+    createdByUserId: cityHealth.staffId,
     kind: 'FOLLOW_UP',
     category: 'GENERAL',
     questions: [
@@ -565,7 +577,7 @@ async function main(): Promise<void> {
   const asked = zonedDateTimeToUtc(localDate(TZ, -5), '09:20', TZ);
   await Escalation.create({
     patientId: gurpreet.patientId,
-    clinicId: sanjeevani.clinicId,
+    clinicId: cityHealth.clinicId,
     voiceSessionId: 'seed-history-8',
     reasonCategory: 'CLINICAL_QUESTION',
     urgency: 'MEDIUM',
@@ -573,7 +585,7 @@ async function main(): Promise<void> {
     patientQuestion: 'Main do din ke liye bahar ja raha hoon. Kya BP ki goli roz leni hai ya chhod sakta hoon?',
     status: 'RESOLVED',
     response: 'Goli roz leni hai, safar mein bhi. Ek bhi din na chhodein.',
-    respondedByUserId: sanjeevani.staffId,
+    respondedByUserId: cityHealth.staffId,
     respondedAt: new Date(asked.getTime() + 95 * 60_000),
     resolvedAt: new Date(asked.getTime() + 95 * 60_000),
     createdAt: asked,

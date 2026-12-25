@@ -10,7 +10,7 @@ import { Button, Field, Input } from './ui';
 const DEMO_LOGINS = import.meta.env.DEV
   ? [
       { label: 'Patient', name: 'Asha Verma', email: 'asha@careloop.demo' },
-      { label: 'Clinic desk', name: 'Sanjeevani Family Clinic', email: 'frontdesk.sanjeevani@careloop.demo' },
+      { label: 'Clinic desk', name: 'City Health Clinic', email: 'frontdesk.sanjeevani@careloop.demo' },
       { label: 'Admin', name: 'Kavya Reddy', email: 'admin@careloop.demo' },
     ]
   : [];
